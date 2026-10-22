@@ -1,0 +1,348 @@
+/* ==========================================================================
+   Welcome / landing page — معهد هولير
+   Scoped entirely under .welcome so nothing here can affect the app screens.
+   Palette is taken from the institute's own logo:
+     navy  #000B1F  (exactly the dark logo's background, so the hero blends into it)
+     gold  #C78F20  (the logo's towers)
+   ========================================================================== */
+
+/* ---------- First-paint entry hint (set by the inline script in <head>) ----------
+   Only affects the very first render; app.js removes the attribute as soon as it
+   takes control, after which the normal .hidden classes govern everything. */
+html[data-entry="welcome"] #welcome-screen { display: block !important; }
+html[data-entry="welcome"] #login-screen,
+html[data-entry="app"] #login-screen,
+html[data-entry="scan"] #login-screen { display: none !important; }
+
+.welcome {
+  --w-navy-950: #000B1F;
+  --w-navy-900: #04142E;
+  --w-navy-800: #0A2147;
+  --w-gold: #C78F20;
+  --w-gold-bright: #E4B652;
+  --w-gold-soft: rgba(199, 143, 32, 0.14);
+  --w-gold-ink: #8A6212;     /* gold for small text on light backgrounds (5:1 contrast) */
+  --w-cream: #F7F4EE;
+  --w-ink: #0E1A33;
+  --w-muted: #5A6478;
+  --w-line: rgba(14, 26, 51, 0.10);
+  --w-radius: 16px;
+
+  font-family: var(--font-body);
+  color: var(--w-ink);
+  background: var(--w-cream);
+  font-size: 16px;
+  line-height: 1.7;
+  min-height: 100vh;
+}
+/* Resets use :where() so they carry ZERO specificity — any component class below
+   (.w-slogan, .w-count, .w-kicker…) can set its own margins without being overridden. */
+:where(.welcome) *, :where(.welcome) *::before, :where(.welcome) *::after { box-sizing: border-box; }
+:where(.welcome) :where(h1, h2, h3, p) { margin: 0; }
+:where(.welcome) :where(img) { max-width: 100%; display: block; }
+:where(.welcome) :where(ul) { list-style: none; margin: 0; padding: 0; }
+
+.w-container {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: clamp(18px, 4vw, 32px);
+}
+
+/* ---------- Buttons ---------- */
+.w-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 12px 24px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  font: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.w-btn:hover { transform: translateY(-2px); }
+.w-btn:active { transform: translateY(0); }
+.w-btn:focus-visible,
+.w-brand:focus-visible,
+.w-info-value:focus-visible {
+  outline: 3px solid var(--w-gold-bright);
+  outline-offset: 3px;
+}
+
+.w-btn-primary {
+  background: linear-gradient(180deg, var(--w-gold-bright), var(--w-gold));
+  color: var(--w-navy-950);
+  box-shadow: 0 10px 24px rgba(199, 143, 32, 0.28);
+}
+.w-btn-primary:hover { box-shadow: 0 14px 30px rgba(199, 143, 32, 0.38); }
+.w-btn-primary svg { transition: transform 0.18s ease; }
+.w-btn-primary:hover svg { transform: translateX(-3px); }
+
+.w-btn-outline { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.35); }
+.w-btn-outline:hover { border-color: var(--w-gold-bright); color: var(--w-gold-bright); }
+
+
+/* Brand-coloured contact buttons, darkened enough for white text to pass contrast */
+.w-btn-whatsapp { background: #15803D; color: #fff; }
+.w-btn-whatsapp:hover { background: #116932; box-shadow: 0 10px 22px rgba(21, 128, 61, 0.3); }
+.w-btn-instagram { background: linear-gradient(90deg, #7B2FB0 0%, #C62D78 55%, #E1522B 100%); color: #fff; }
+.w-btn-instagram:hover { box-shadow: 0 10px 22px rgba(198, 45, 120, 0.3); }
+
+/* ---------- Top bar ---------- */
+.w-topbar {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 2;
+  padding-block: 16px;
+}
+.w-topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.w-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 800;
+  font-size: 18px;
+  border-radius: 999px;
+}
+.w-brand img { width: 40px; height: 40px; }
+
+/* ---------- Hero ---------- */
+.w-hero {
+  position: relative;
+  overflow: hidden;
+  color: #fff;
+  background:
+    radial-gradient(60% 70% at 18% 45%, rgba(199, 143, 32, 0.16), transparent 70%),
+    radial-gradient(50% 60% at 90% 10%, rgba(10, 33, 71, 0.9), transparent 70%),
+    linear-gradient(180deg, var(--w-navy-950) 0%, var(--w-navy-900) 100%);
+  padding-block: clamp(104px, 14vw, 150px) clamp(64px, 9vw, 110px);
+}
+/* a faint gold line at the bottom edge ties the hero to the logo's ring */
+.w-hero::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--w-gold), transparent);
+  opacity: 0.6;
+}
+.w-hero-inner {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: center;
+  gap: clamp(28px, 5vw, 56px);
+  text-align: center;
+}
+.w-hero-media { order: -1; display: flex; justify-content: center; }
+.w-hero-logo {
+  width: min(62vw, 240px);
+  height: auto;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;           /* clips the jpeg's square corners away */
+  box-shadow:
+    0 0 0 1px rgba(228, 182, 82, 0.25),
+    0 24px 60px rgba(0, 0, 0, 0.45),
+    0 0 90px rgba(199, 143, 32, 0.22);
+}
+.w-kicker {
+  color: var(--w-gold-bright);
+  font-weight: 700;
+  font-size: clamp(14px, 1.6vw, 16px);
+  letter-spacing: 0.5px;
+  margin-bottom: 10px;
+}
+.w-kicker span { margin-inline: 6px; opacity: 0.7; }
+.w-hero h1 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(40px, 7vw, 68px);
+  line-height: 1.15;
+  letter-spacing: -0.5px;
+}
+.w-slogan {
+  margin-top: 12px;
+  font-size: clamp(18px, 2.4vw, 23px);
+  color: rgba(255, 255, 255, 0.82);
+}
+.w-actions {
+  margin-top: 30px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+}
+/* inline-block, NOT flex: the sentence is mixed text + <strong>, and flex would split
+   each text run into its own column. */
+.w-count {
+  margin-top: 26px;
+  display: inline-block;
+  padding: 9px 18px;
+  border-radius: 22px;
+  line-height: 1.75;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 15px;
+}
+.w-count strong { color: var(--w-gold-bright); font-size: 17px; margin-inline: 2px; }
+
+@media (min-width: 900px) {
+  .w-hero-inner { grid-template-columns: 1.15fr 0.85fr; text-align: start; }
+  .w-hero-media { order: 0; }
+  .w-hero-logo { width: min(100%, 360px); }
+  .w-actions { justify-content: flex-start; }
+}
+
+/* ---------- Sections ---------- */
+.w-section { padding-block: clamp(56px, 8vw, 96px); }
+.w-eyebrow {
+  color: var(--w-gold-ink);
+  font-weight: 700;
+  font-size: 14px;
+  text-align: center;
+  margin-bottom: 6px;
+}
+.w-section-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(26px, 3.6vw, 36px);
+  text-align: center;
+  color: var(--w-navy-950);
+  margin-bottom: clamp(28px, 4vw, 44px);
+}
+
+/* Programmes */
+/* Two per row on phones and tablets (keeps the page short), four on wide screens. */
+.w-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 2vw, 22px);
+}
+@media (min-width: 900px) { .w-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 330px) { .w-cards { grid-template-columns: 1fr; } }
+.w-card {
+  background: #fff;
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-radius);
+  padding: clamp(18px, 3vw, 26px) clamp(12px, 2.5vw, 22px);
+  text-align: center;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.w-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(199, 143, 32, 0.45);
+  box-shadow: 0 18px 40px rgba(14, 26, 51, 0.10);
+}
+.w-card-icon {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 16px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, var(--w-navy-800), var(--w-navy-950));
+  color: var(--w-gold-bright);
+}
+.w-card-icon svg, .w-info-icon svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.w-card h3 { font-size: clamp(16px, 2.2vw, 19px); font-weight: 800; color: var(--w-navy-950); margin-bottom: 6px; }
+.w-card p { font-size: clamp(13.5px, 1.8vw, 15px); color: var(--w-muted); line-height: 1.6; }
+
+/* Contact */
+.w-contact { background: #fff; border-top: 1px solid var(--w-line); }
+.w-contact-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 22px;
+  max-width: 880px;
+  margin-inline: auto;
+}
+.w-contact-info { display: grid; gap: 14px; }
+.w-info-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--w-radius);
+  background: var(--w-cream);
+  border: 1px solid var(--w-line);
+}
+.w-info-icon {
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--w-gold-soft);
+  color: var(--w-gold-ink);
+}
+.w-info-icon svg { width: 22px; height: 22px; }
+.w-info-label { display: block; font-size: 13px; color: var(--w-muted); font-weight: 700; }
+.w-info-value { display: block; font-size: 17px; font-weight: 700; color: var(--w-navy-950); text-decoration: none; border-radius: 6px; }
+a.w-info-value:hover { color: var(--w-gold-ink); }
+.w-ltr { direction: ltr; unicode-bidi: isolate; text-align: start; }
+.w-contact-actions { display: grid; gap: 12px; align-content: center; }
+.w-contact-actions .w-btn { width: 100%; }
+
+@media (min-width: 760px) {
+  .w-contact-grid { grid-template-columns: 1.2fr 0.8fr; }
+}
+
+/* ---------- Footer ---------- */
+.w-footer {
+  background: var(--w-navy-950);
+  color: rgba(255, 255, 255, 0.78);
+  padding-block: 40px 28px;
+}
+.w-footer-inner { display: grid; gap: 22px; }
+.w-footer-brand { display: flex; align-items: flex-start; gap: 16px; }
+.w-footer-brand img { width: 56px; height: 56px; flex-shrink: 0; }
+.w-footer-brand strong { color: #fff; font-size: 19px; display: block; margin-bottom: 4px; }
+.w-footer-brand p { font-size: 15px; }
+.w-footer-slogan { color: var(--w-gold-bright); font-weight: 700; margin-top: 6px; }
+.w-copy {
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.5);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 18px;
+}
+
+/* ---------- Subtle entrance (once, CSS-only, no library) ---------- */
+@keyframes w-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.w-hero-text, .w-hero-media { animation: w-rise 0.6s ease-out both; }
+.w-hero-media { animation-delay: 0.08s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome *, .welcome *::before, .welcome *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Small phones ---------- */
+@media (max-width: 420px) {
+  .w-brand span { font-size: 16px; }
+  .w-actions .w-btn { width: 100%; }
+  .w-info-value { font-size: 16px; }
+}

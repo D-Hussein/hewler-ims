@@ -1,0 +1,27 @@
+{
+  "name": "institute-management-system",
+  "version": "1.0.0",
+  "description": "Self-hosted management system for institutes: student registration, teachers, courses, classes, attendance, and tuition payments.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "check:attendance": "node scripts/attendance-cleanup.js",
+    "fix:attendance": "node scripts/attendance-cleanup.js --apply",
+    "admin:list": "node scripts/admin-recovery.js list",
+    "admin:reset": "node scripts/admin-recovery.js reset",
+    "admin:create": "node scripts/admin-recovery.js create",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.3.0",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2"
+  }
+}

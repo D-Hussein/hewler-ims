@@ -1,0 +1,396 @@
+const Database = require("better-sqlite3");
+const path = require("path");
+const fs = require("fs");
+const crypto = require("crypto");
+const bcrypt = require("bcryptjs");
+
+// Where the database and generated secrets live. Defaults to ./data exactly as before;
+// DATA_DIR lets the automated tests (and any second environment) use a separate folder
+// so they can never touch the real institute database.
+const dataDir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, "..", "data");
+if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+
+const db = new Database(path.join(dataDir, "institute.db"));
+db.pragma("journal_mode = WAL");
+db.pragma("foreign_keys = ON");
+
+function columnExists(table, column) {
+  return db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+}
+function ensureColumn(table, column, definition) {
+  if (!columnExists(table, column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+function initDb() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'staff',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS students (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      phone2 TEXT,
+      email TEXT,
+      address TEXT,
+      guardian_name TEXT,
+      guardian_phone TEXT,
+      enroll_date TEXT,
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS teachers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      email TEXT,
+      specialty TEXT,
+      hire_date TEXT,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS courses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      description TEXT,
+      fee REAL NOT NULL DEFAULT 0,
+      fee_type TEXT NOT NULL DEFAULT 'one_time',
+      duration TEXT,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS classes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      course_id INTEGER REFERENCES courses(id) ON DELETE SET NULL,
+      teacher_id INTEGER REFERENCES teachers(id) ON DELETE SET NULL,
+      schedule TEXT,
+      room TEXT,
+      capacity INTEGER,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS class_students (
+      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      enrolled_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (class_id, student_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS attendance_sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(class_id, date)
+    );
+
+    CREATE TABLE IF NOT EXISTS attendance_records (
+      session_id INTEGER NOT NULL REFERENCES attendance_sessions(id) ON DELETE CASCADE,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'present',
+      PRIMARY KEY (session_id, student_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS payments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      amount REAL NOT NULL,
+      date TEXT NOT NULL,
+      method TEXT,
+      note TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS teacher_payments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      teacher_id INTEGER NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+      amount REAL NOT NULL,
+      date TEXT NOT NULL,
+      note TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category TEXT NOT NULL,
+      amount REAL NOT NULL,
+      date TEXT NOT NULL,
+      note TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS schedule_slots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      day_of_week INTEGER NOT NULL,
+      start_time TEXT NOT NULL,
+      end_time TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS class_teachers (
+      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      teacher_id INTEGER NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+      PRIMARY KEY (class_id, teacher_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_class_students_student ON class_students(student_id);
+    CREATE INDEX IF NOT EXISTS idx_attendance_records_student ON attendance_records(student_id);
+    CREATE INDEX IF NOT EXISTS idx_payments_student ON payments(student_id);
+    CREATE INDEX IF NOT EXISTS idx_teacher_payments_teacher ON teacher_payments(teacher_id);
+    CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
+    CREATE INDEX IF NOT EXISTS idx_schedule_slots_class ON schedule_slots(class_id);
+    CREATE INDEX IF NOT EXISTS idx_schedule_slots_day ON schedule_slots(day_of_week);
+    CREATE TABLE IF NOT EXISTS class_monthly_pay (
+      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      month TEXT NOT NULL,
+      amount REAL NOT NULL DEFAULT 0,
+      planned_sessions INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (class_id, month)
+    );
+
+    CREATE TABLE IF NOT EXISTS class_completions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      class_id INTEGER REFERENCES classes(id) ON DELETE SET NULL,
+      class_name TEXT NOT NULL,
+      course_name TEXT,
+      result TEXT NOT NULL,
+      closed_at TEXT NOT NULL,
+      note TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_class_teachers_teacher ON class_teachers(teacher_id);
+    CREATE TABLE IF NOT EXISTS student_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      class_id INTEGER REFERENCES classes(id) ON DELETE SET NULL,
+      teacher_id INTEGER REFERENCES teachers(id) ON DELETE SET NULL,
+      class_name TEXT,
+      course_name TEXT,
+      note TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_class_completions_student ON class_completions(student_id);
+    CREATE TABLE IF NOT EXISTS exams (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      exam_date TEXT,
+      total_marks REAL NOT NULL DEFAULT 100,
+      notes TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS exam_results (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      score REAL,
+      note TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(exam_id, student_id)
+    );
+
+    -- A discount for one student on ONE course. Uses the same discount_* column names
+    -- as students, so the existing billing maths reads it unchanged. When a row exists it
+    -- REPLACES the student's general discount for that course only.
+    CREATE TABLE IF NOT EXISTS student_course_discounts (
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+      discount_type TEXT NOT NULL,
+      discount_value REAL NOT NULL DEFAULT 0,
+      discount_scope TEXT NOT NULL DEFAULT 'always',
+      discount_start_month TEXT,
+      discount_end_month TEXT,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (student_id, course_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      at TEXT NOT NULL,
+      user_id INTEGER,
+      username TEXT,
+      role TEXT,
+      action TEXT NOT NULL,
+      entity TEXT,
+      entity_id TEXT,
+      summary TEXT,
+      before_json TEXT,
+      after_json TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at);
+    CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity, entity_id);
+    CREATE INDEX IF NOT EXISTS idx_student_notes_student ON student_notes(student_id);
+    CREATE INDEX IF NOT EXISTS idx_exams_class ON exams(class_id);
+    CREATE INDEX IF NOT EXISTS idx_exam_results_exam ON exam_results(exam_id);
+    CREATE INDEX IF NOT EXISTS idx_exam_results_student ON exam_results(student_id);
+  `);
+
+  // --- Migrations for databases created before monthly-subscription support ---
+  ensureColumn("courses", "fee_type", "TEXT NOT NULL DEFAULT 'one_time'");
+  ensureColumn("payments", "class_id", "INTEGER REFERENCES classes(id) ON DELETE SET NULL");
+  ensureColumn("payments", "month", "TEXT");
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_payments_class_month ON payments(class_id, month)`);
+
+  // --- Migration for attendance-session tracking (still used: each session records
+  // which one teacher taught it — this now feeds the class-level monthly pay system
+  // below instead of a per-teacher rate). ---
+  //
+  // DEAD-01 (reviewed, decision: KEEP, do not drop).
+  // teachers.rate_per_lesson / pay_type / rate_per_student belong to a superseded
+  // payroll design. Verified during review: no route, utility or frontend file reads
+  // or writes them — the only remaining references are these ensureColumn calls.
+  // They are kept anyway because:
+  //   1. dropping a column rewrites the table, which is a real (if small) risk to
+  //      live data for zero functional gain;
+  //   2. installations upgraded from the old design may still hold historical rates
+  //      an operator could want to consult;
+  //   3. three always-default columns cost nothing measurable.
+  // Revisit only alongside a deliberate, backed-up schema cleanup.
+  ensureColumn("teachers", "rate_per_lesson", "REAL NOT NULL DEFAULT 0");
+  ensureColumn("teachers", "pay_type", "TEXT NOT NULL DEFAULT 'per_lesson'");
+  ensureColumn("teachers", "rate_per_student", "REAL NOT NULL DEFAULT 0");
+  ensureColumn("class_monthly_pay", "planned_sessions", "INTEGER NOT NULL DEFAULT 0");
+  // --- Migration for closing a class: freezes further tuition/payroll accrual and
+  // records each enrolled student's pass/fail outcome permanently. ---
+  ensureColumn("classes", "status", "TEXT NOT NULL DEFAULT 'active'");
+  ensureColumn("classes", "closed_at", "TEXT");
+  // --- Migration for per-student discounts: applied automatically to every fee this
+  // student owes (each monthly period, or a one-time course fee). ---
+  ensureColumn("students", "discount_type", "TEXT NOT NULL DEFAULT 'none'");
+  ensureColumn("students", "discount_value", "REAL NOT NULL DEFAULT 0");
+  // --- Migration for time-scoped discounts: a discount can apply permanently
+  // ('always', the pre-existing behavior) or only within a specific month range
+  // ('range') — a single month is just a range where start equals end. ---
+  ensureColumn("students", "discount_scope", "TEXT NOT NULL DEFAULT 'always'");
+  ensureColumn("students", "discount_start_month", "TEXT");
+  ensureColumn("students", "discount_end_month", "TEXT");
+  // --- Migration for student photos: stored as a compressed base64 data URL right
+  // in the row (resized/compressed client-side before upload, so this stays small). ---
+  ensureColumn("students", "photo", "TEXT");
+  ensureColumn("students", "date_of_birth", "TEXT");
+
+  // --- Migration for class withdrawal: a student can leave a specific class on a
+  // given date without deleting their enrollment history; billing for that class
+  // freezes at the withdrawal date, with the final month prorated the same way the
+  // first (enrollment) month is. ---
+  ensureColumn("class_students", "withdrawn_at", "TEXT");
+  ensureColumn("attendance_sessions", "teacher_id", "INTEGER REFERENCES teachers(id) ON DELETE SET NULL");
+  // Keep every class's originally-assigned teacher in the new many-teachers table too,
+  // so existing classes immediately have at least one eligible teacher for attendance.
+  db.exec(`
+    INSERT OR IGNORE INTO class_teachers (class_id, teacher_id)
+    SELECT id, teacher_id FROM classes WHERE teacher_id IS NOT NULL
+  `);
+
+  // --- Migrations for role-based accounts (teacher/student self-service logins) ---
+  ensureColumn("users", "linked_teacher_id", "INTEGER REFERENCES teachers(id) ON DELETE SET NULL");
+  ensureColumn("users", "linked_student_id", "INTEGER REFERENCES students(id) ON DELETE SET NULL");
+  // --- BUG-04: sessions are invalidated by version, not by a growing blacklist.
+  // Every issued token carries the account's password_version; changing the password
+  // bumps it, so all previously-issued tokens stop verifying on their next request.
+  // O(1) storage, no cleanup job, and it survives restarts. ---
+  ensureColumn("users", "password_version", "INTEGER NOT NULL DEFAULT 1");
+
+  // --- Archiving instead of destructive deletion ---
+  // Removing a student, teacher, class or course used to DELETE the row, and the
+  // schema's ON DELETE CASCADE then took their payments, salary payments, attendance
+  // and enrolments with it — silently rewriting historical accounting figures. Those
+  // rows are now archived (hidden from the working lists) instead of deleted, so every
+  // financial and historical record stays intact and auditable.
+  //
+  // `archived_at` is intentionally SEPARATE from the existing `status` columns:
+  // students.status (active/inactive) drives their login, and classes.status
+  // (active/closed) freezes billing — overloading either would change that behaviour.
+  ensureColumn("students", "archived_at", "TEXT");
+  // --- SEC-03: the printed ID-card QR used to encode the sequential student id, and
+  // the public lookup returned that student's login username. Both the enumeration and
+  // the username disclosure are gone: the QR now carries an unguessable random token,
+  // and the lookup returns only a display name. ---
+  ensureColumn("students", "card_token", "TEXT");
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_students_card_token ON students(card_token) WHERE card_token IS NOT NULL");
+  ensureColumn("teachers", "archived_at", "TEXT");
+  ensureColumn("courses", "archived_at", "TEXT");
+  ensureColumn("classes", "archived_at", "TEXT");
+
+  // NOTE: attendance records outside a student's enrollment window are NO LONGER
+  // deleted automatically at startup. That cleanup used to run unconditionally on
+  // every boot, which meant a perfectly normal correction to an enrollment date could
+  // silently destroy real attendance on the next restart, long after the edit, with
+  // nothing linking cause to effect. Startup must never delete data.
+  //
+  // The check is still available as an explicit, reviewable maintenance command that
+  // reports before it touches anything:  npm run check:attendance  (read-only report)
+  //                                      npm run fix:attendance    (applies deletions)
+  // See scripts/attendance-cleanup.js.
+
+  // --- First-admin bootstrap ---
+  // There is deliberately no hardcoded default password. If ADMIN_PASSWORD is supplied
+  // it is used; otherwise a strong random one is generated for this installation only,
+  // shown once on the console, and also written to data/initial-admin-password.txt
+  // (0600) so it can't be lost if the console output scrolls away. That file is meant
+  // to be deleted right after the first login.
+  const userCount = db.prepare("SELECT COUNT(*) as c FROM users").get().c;
+  if (userCount === 0) {
+    const username = process.env.ADMIN_USER || "admin";
+    const supplied = (process.env.ADMIN_PASSWORD || "").trim();
+    const generated = !supplied;
+    // base64url of 12 random bytes ≈ 16 unguessable characters
+    const password = supplied || crypto.randomBytes(12).toString("base64url");
+
+    if (supplied && supplied.length < 8) {
+      console.error("\n" + "=".repeat(60));
+      console.error("ADMIN_PASSWORD قصير جدًا (الحد الأدنى 8 أحرف). تم إيقاف التشغيل.");
+      console.error("=".repeat(60) + "\n");
+      process.exit(1);
+    }
+
+    const hash = bcrypt.hashSync(password, 10);
+    db.prepare(
+      "INSERT INTO users (username, password_hash, name, role) VALUES (?, ?, ?, ?)"
+    ).run(username, hash, "Administrator", "admin");
+
+    console.log("----------------------------------------------------");
+    console.log("تم إنشاء حساب المدير عند أول تشغيل:");
+    console.log("  اسم المستخدم:", username);
+    console.log("  كلمة المرور:", password);
+    if (generated) {
+      const pwFile = path.join(dataDir, "initial-admin-password.txt");
+      try {
+        fs.writeFileSync(
+          pwFile,
+          `اسم المستخدم: ${username}\nكلمة المرور: ${password}\n\n` +
+            `سجّل الدخول وغيّر كلمة المرور، ثم احذف هذا الملف.\n`,
+          { mode: 0o600 }
+        );
+        console.log("  (حُفظت أيضًا في data/initial-admin-password.txt — احذف الملف بعد أول دخول)");
+      } catch (e) {
+        console.log("  (تعذّر حفظ الملف — انسخ كلمة المرور الآن من هنا)");
+      }
+    }
+    console.log("يرجى تسجيل الدخول وتغيير كلمة المرور فورًا.");
+    console.log("----------------------------------------------------");
+  }
+}
+
+module.exports = { db, initDb, dataDir };
