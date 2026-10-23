@@ -253,12 +253,33 @@ back it up:
 **"المستخدمون" (Users)**, and click "⬇ تنزيل نسخة الآن" — it downloads
 the current database file straight to your device.
 
-**Automatically (recommended for real use):** copy that file somewhere
-safe (external drive, cloud storage, etc.) on a regular schedule — for
-example, a nightly cron job on the server:
+**Automatically (recommended for real use):** take a full backup (database
++ lesson attachments, see below) somewhere safe (external drive, cloud
+storage, etc.) on a regular schedule — for example, a nightly cron job on
+the server:
 
 ```bash
-0 2 * * * cp /path/to/institute-management-system/data/institute.db /path/to/backups/institute-$(date +\%F).db
+0 2 * * * cd /path/to/institute-management-system && npm run backup -- --out /path/to/backups
+```
+
+**Full backup including lesson attachments (online learning):** the in-app
+button contains the database only. Lesson files (PDFs etc.)
+live in `data/attachments/`. On the server run:
+
+```bash
+npm run backup                         # → data/backups/hewler-backup-<time>/
+npm run backup -- --out /path/to/usb   # or any other folder
+```
+
+It takes a consistent snapshot of the database while the app keeps running, copies
+every attachment, and writes `manifest.json` with a SHA-256 checksum of each file.
+Secrets (`.env`, `data/.jwt-secret`) are deliberately **not** included — keep `.env`
+in a password manager. To restore, into a new empty folder (existing data is never
+overwritten; every checksum and the database integrity are verified first):
+
+```bash
+npm run restore -- /path/to/hewler-backup-<time> --to /srv/hewler-data-restored
+# then stop the app and start it with DATA_DIR=/srv/hewler-data-restored
 ```
 
 Whichever way you back up, store the copy somewhere **other than the

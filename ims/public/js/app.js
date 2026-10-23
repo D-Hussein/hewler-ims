@@ -2607,7 +2607,7 @@ async function renderUsers(main) {
       <div class="card-header-row">
         <div>
           <h3 style="margin-bottom:2px">نسخة احتياطية من قاعدة البيانات</h3>
-          <div class="muted small">يُنزَّل ملف واحد يحتوي كل بيانات النظام (الطلاب، المدفوعات، الحضور، كل شيء). احتفظ به في مكان آمن منفصل عن السيرفر.</div>
+          <div class="muted small">يُنزَّل ملف قاعدة البيانات (الطلاب، المدفوعات، الحضور، المنهاج، الاختبارات…). احتفظ به في مكان آمن منفصل عن السيرفر. <b>لا يشمل ملفات مرفقات الدروس</b> — للنسخة الكاملة شغّل على السيرفر: <span class="mono">npm run backup</span></div>
         </div>
         <button class="btn btn-outline" id="download-backup-btn">⬇ تنزيل نسخة الآن</button>
       </div>

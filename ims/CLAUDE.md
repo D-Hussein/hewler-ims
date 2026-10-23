@@ -12,6 +12,7 @@ UI text is Arabic (RTL).
 - `npm install` · `npm start` (http://localhost:4000) · `npm test` (must pass before any task is "done")
 - `npm run admin:list | admin:reset -- <user> | admin:create -- <user>` — terminal-only admin recovery
 - `npm run check:attendance` (read-only report) / `fix:attendance` (applies, backs up first)
+- `npm run backup [-- --out <dir>]` (DB snapshot + lesson attachments + checksummed manifest, no secrets) / `npm run restore -- <backup> --to <new empty dir>`
 - `node --check <file>` for a quick syntax check
 
 ## Stack & layout (no build step)

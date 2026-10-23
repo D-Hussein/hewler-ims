@@ -11,7 +11,9 @@ integrations. Put values in `.env` (never in Git); restart the server after chan
 | `ATTACHMENT_MAX_MB` | `20` | Maximum size of one lesson file. |
 
 Files are stored in `DATA_DIR/attachments/` (default `./data/attachments`). The in-app
-"download backup" only contains the database — back up this folder as well.
+"download backup" only contains the database. Use `npm run backup` for a full backup
+(database + attachments + checksummed manifest) and `npm run restore` to restore it
+into a new, empty data folder — see README §6.
 
 ## 2. Video
 

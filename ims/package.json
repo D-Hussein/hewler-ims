@@ -11,6 +11,8 @@
     "admin:list": "node scripts/admin-recovery.js list",
     "admin:reset": "node scripts/admin-recovery.js reset",
     "admin:create": "node scripts/admin-recovery.js create",
+    "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js",
     "test": "node --test"
   },
   "engines": {
