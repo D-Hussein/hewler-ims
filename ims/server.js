@@ -67,6 +67,10 @@ app.use("/api/audit", requireAuth, requireRole("admin"), require("./routes/audit
 // can also undo it.
 app.use("/api/archive", requireAuth, adminOnly, require("./routes/archive"));
 
+// Online learning: curriculum management for admin/staff (all courses) and teachers
+// (only the courses of their own classes — checked per request inside the router).
+app.use("/api/curriculum", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/curriculum"));
+
 // Self-service portals: a teacher or student account only ever sees their own data —
 // these routers enforce their own role check and never expose other people's records.
 app.use("/api/me/teacher", require("./routes/meTeacher"));

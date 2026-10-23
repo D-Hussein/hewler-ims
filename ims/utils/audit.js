@@ -39,6 +39,9 @@ const ACTIONS = {
   CLASS_RESTORE: "class.restore",
   ADMIN_RECOVERY: "admin.recovery",
   COURSE_CONTENT_STATUS: "course.content_status",
+  LMS_CONTENT_ARCHIVE: "lms.content_archive",
+  LMS_CONTENT_RESTORE: "lms.content_restore",
+  LMS_LESSON_RELEASE: "lms.lesson_release",
 };
 
 function actorFrom(req) {

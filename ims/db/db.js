@@ -343,6 +343,68 @@ function initDb() {
   ensureColumn("courses", "content_status", "TEXT NOT NULL DEFAULT 'draft'");
   ensureColumn("courses", "access_after_close", "INTEGER NOT NULL DEFAULT 0");
 
+  // --- LMS phase 2: curriculum = course → modules → lessons → attachments. ---
+  // Content is never deleted once created: archived_at hides it, so student progress,
+  // quiz attempts and discussions keyed to a lesson survive any curriculum edit.
+  // import_key identifies a row created by a curriculum import, so re-running the same
+  // import updates instead of duplicating (unique per parent, only when set).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS course_modules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course_id INTEGER NOT NULL REFERENCES courses(id),
+      title TEXT NOT NULL,
+      description TEXT,
+      position INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'draft',
+      release_at TEXT,
+      prerequisite_quiz_id INTEGER,
+      import_key TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_course_modules_course ON course_modules(course_id, position);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_course_modules_import ON course_modules(course_id, import_key) WHERE import_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS lessons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      module_id INTEGER NOT NULL REFERENCES course_modules(id),
+      title TEXT NOT NULL,
+      description TEXT,
+      position INTEGER NOT NULL DEFAULT 0,
+      duration_minutes INTEGER,
+      status TEXT NOT NULL DEFAULT 'draft',
+      release_mode TEXT NOT NULL DEFAULT 'immediate',
+      manually_unlocked INTEGER NOT NULL DEFAULT 0,
+      available_at TEXT,
+      tags TEXT,
+      import_key TEXT,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_lessons_module ON lessons(module_id, position);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_lessons_import ON lessons(module_id, import_key) WHERE import_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS lesson_attachments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      lesson_id INTEGER NOT NULL REFERENCES lessons(id),
+      kind TEXT NOT NULL DEFAULT 'file',
+      title TEXT NOT NULL,
+      original_name TEXT,
+      stored_name TEXT,
+      mime TEXT,
+      size_bytes INTEGER,
+      sha256 TEXT,
+      url TEXT,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_lesson_attachments_lesson ON lesson_attachments(lesson_id);
+  `);
+
   // NOTE: attendance records outside a student's enrollment window are NO LONGER
   // deleted automatically at startup. That cleanup used to run unconditionally on
   // every boot, which meant a perfectly normal correction to an enrollment date could

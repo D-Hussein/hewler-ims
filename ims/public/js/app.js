@@ -6,6 +6,7 @@ const NAV_ADMIN = [
   { key: "students", label: "الطلاب", icon: "👥" },
   { key: "teachers", label: "المعلمون", icon: "🧑‍🏫" },
   { key: "courses", label: "الكورسات", icon: "📚" },
+  { key: "content", label: "المحتوى التعليمي", icon: "📘" },
   { key: "classes", label: "الفصول", icon: "🎓" },
   { key: "schedule", label: "الجدول الدراسي", icon: "🗓️" },
   { key: "attendance", label: "الحضور", icon: "📅" },
@@ -19,6 +20,7 @@ const NAV_ADMIN = [
 
 const NAV_TEACHER = [
   { key: "teacher-home", label: "فصولي", icon: "🎓" },
+  { key: "teacher-content", label: "المحتوى التعليمي", icon: "📘" },
   { key: "teacher-payroll", label: "المستحقات", icon: "💰" },
   { key: "teacher-attendance", label: "تسجيل الحضور", icon: "📅" },
   { key: "teacher-schedule", label: "الجدول الدراسي", icon: "🗓️" },
@@ -186,6 +188,8 @@ async function route() {
   try {
     if (CURRENT_USER.role === "teacher") {
       if (view === "teacher-attendance") await renderTeacherAttendance(main);
+      else if (view === "teacher-content") await renderContentCourses(main);
+      else if (view === "curriculum" && parts[1]) { renderNav("teacher-content"); await renderCurriculumEditor(main, parts[1]); }
       else if (view === "teacher-payroll") await renderTeacherPayroll(main);
       else if (view === "teacher-schedule") await renderTeacherSchedule(main);
       else await renderTeacherHome(main);
@@ -198,6 +202,8 @@ async function route() {
     else if (view === "students") await renderStudents(main);
     else if (view === "teachers") await renderTeachers(main);
     else if (view === "courses") await renderCourses(main);
+    else if (view === "content") await renderContentCourses(main);
+    else if (view === "curriculum" && parts[1]) { renderNav("content"); await renderCurriculumEditor(main, parts[1]); }
     else if (view === "classes" && parts[1]) await renderClassDetail(main, parts[1]);
     else if (view === "classes") await renderClasses(main);
     else if (view === "schedule") await renderSchedule(main);
@@ -816,7 +822,7 @@ async function renderCourses(main) {
         <div class="course-fee">${fmtMoney(c.fee)}${c.fee_type === "monthly" ? " / شهريًا" : ""}</div>
         <div class="muted small" style="margin:2px 0 8px">${esc(c.duration || "المدة غير محددة")} · ${c.classCount} فصل</div>
         ${c.description ? `<p class="course-desc">${esc(c.description)}</p>` : ""}
-        <div class="actions"><button class="btn btn-sm btn-outline edit-btn" data-id="${c.id}">✎ تعديل</button><button class="icon-btn del-btn" data-id="${c.id}">🗑</button></div>
+        <div class="actions"><button class="btn btn-sm btn-outline edit-btn" data-id="${c.id}">✎ تعديل</button><a class="btn btn-sm btn-outline" href="#/curriculum/${c.id}">📘 المنهاج</a><button class="icon-btn del-btn" data-id="${c.id}">🗑</button></div>
       </div>`).join("");
     grid.querySelectorAll(".edit-btn").forEach((b) => b.addEventListener("click", () => openCourseForm(list.find((x) => x.id == b.dataset.id), () => renderCourses(main))));
     grid.querySelectorAll(".del-btn").forEach((b) => b.addEventListener("click", () => {

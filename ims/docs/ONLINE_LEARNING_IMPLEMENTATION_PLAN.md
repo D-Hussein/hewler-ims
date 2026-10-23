@@ -309,7 +309,7 @@ See `docs/LMS_SETUP.md` (created in Phase 4/9). Variables: `VIDEO_PROVIDER_BUNNY
 |---|---|---|---|
 | 0 | complete | (this commit) | baseline 32/32 tests pass |
 | 1 | complete | see git log ("LMS phase 1") | 40/40 tests |
-| 2 | not started | | |
+| 2 | complete | see git log ("LMS phase 2") | 58/58 tests |
 | 3 | not started | | |
 | 4 | not started | | |
 | 5 | not started | | |
@@ -359,3 +359,53 @@ remaining issues.)
   horizontal overflow. Found and fixed: checkbox stretched to 100% width in modals.
 - **Security review:** routes stay behind `adminOnly`; teacher/student get 403 (tested);
   all values rendered through `esc()`/fixed strings; no secrets added.
+
+### Phase 2 — Curriculum: modules, lessons, attachments — complete
+- **Design change vs §4 (documented):** video fields are added in Phase 4 together with
+  the provider layer (`video_assets` + `lessons.video_asset_id`), not in Phase 2, so the
+  lesson model is final before any provider exists. Release-rule *columns* are created
+  here (they are lesson properties edited in the same form); their *enforcement* is
+  Phase 5.
+- **Migrations:** new tables `course_modules`, `lessons`, `lesson_attachments` with
+  indexes and partial unique `(parent, import_key)` indexes for Phase 3.
+- **API** (`/api/curriculum`, roles admin/staff/teacher, per-request course check in
+  `utils/lmsAccess.js`): list manageable courses; full curriculum (optionally with
+  archived); create/edit modules and lessons; reorder (must send the complete set of
+  active ids — partial/duplicate/foreign ids → 400); move lesson to another module of the
+  same course; archive/restore (no hard delete anywhere); course-wide publish
+  (`content-status`, admin/staff only — teachers publish modules/lessons, the course
+  publish is an admin approval); file attachments (raw streamed upload, ≤ 20 MB by
+  default `ATTACHMENT_MAX_MB`, extension whitelist + magic-byte check, random stored
+  name under `DATA_DIR/attachments`, SHA-256 de-duplication of identical re-uploads,
+  download as `attachment` + `nosniff`); link attachments (http/https only).
+  Audit: `lms.content_archive`, `lms.content_restore`, `lms.lesson_release`,
+  `course.content_status`.
+- **Authorization rule:** teacher → only courses of classes they are assigned to; ids of
+  other courses' modules/lessons/attachments answer 404 (no probing); removing the
+  teacher from the class revokes access immediately.
+- **UI** (`public/js/lms.js`, new; `app.js` router/nav hooks): "المحتوى التعليمي" in
+  admin and teacher navigation, "📘 المنهاج" on course cards, curriculum editor with
+  module/lesson cards, ▲▼ reordering, edit forms (status, release mode, scheduled date,
+  manual unlock, duration, tags, module move), attachments modal (upload, link,
+  download, archive), "show archived" + restore.
+- **Files:** `db/db.js`, `server.js`, `routes/curriculum.js` (new), `utils/lmsAccess.js`
+  (new), `utils/lmsValidate.js` (new), `utils/attachments.js` (new), `utils/audit.js`,
+  `public/js/lms.js` (new), `public/js/app.js`, `public/index.html`,
+  `public/css/lms.css`, `tests/lms-curriculum.test.js` (new).
+- **Tests run:** `npm test` → 58 tests, 58 pass (18 new: build/positions, validation,
+  reorder incl. invalid sets, edit/publish/move incl. cross-course refusal + audit,
+  archive/restore lessons & modules, teacher scoping incl. IDOR by module/lesson id and
+  revocation, course publish approval, student/anonymous refusal, PDF upload + byte-exact
+  download + random storage name, duplicate upload, refused types/spoofed content/
+  oversize/empty with no leftover files, link URL validation, cross-teacher attachment
+  IDOR, attachment archive/restore).
+- **UI check (real browser, Playwright):** logged in as a teacher, created 2 modules and
+  4 lessons through the forms, set a scheduled lesson, reordered with ▼, uploaded a PDF
+  through the attachments modal; resulting server state verified via the API. Desktop
+  and 390 px screenshots, no console errors, no horizontal overflow (mobile action row
+  layout adjusted after the first screenshot).
+- **Security review:** SQL is parameterised (table names in helper functions are
+  internal constants only); uploads never use user names in paths; no secrets.
+- **Remaining:** students cannot see the curriculum yet — by design until Phase 5
+  (access rules). ZIP bundles of lessons are not supported (no unzip without a new
+  dependency); single ZIP files can be attached as-is.

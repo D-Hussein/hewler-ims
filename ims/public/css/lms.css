@@ -7,3 +7,31 @@
 .check-line { display: flex; align-items: center; gap: 8px; font-size: 13.5px; margin: 0 0 12px; cursor: pointer; }
 /* #modal-root input sets width:100% on every input — beat it for checkboxes. */
 .check-line input[type=checkbox], #modal-root .check-line input[type=checkbox] { width: 16px; padding: 0; height: 16px; accent-color: var(--accent); margin: 0; flex-shrink: 0; }
+
+/* ---------- Curriculum editor ---------- */
+.lms-course-link { display: block; text-decoration: none; color: inherit; }
+.lms-inline-check { margin: 0; align-self: center; }
+.lms-module { margin-bottom: 14px; }
+.lms-module.is-archived, .lms-lesson.is-archived { opacity: 0.6; }
+.lms-module-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.lms-module-title { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.lms-module-title h3 { margin: 0 0 2px; }
+.lms-pos { font-size: 11.5px; color: var(--accent-ink); background: var(--accent-light); border-radius: 6px; padding: 2px 6px; flex-shrink: 0; margin-top: 2px; }
+.lms-row-actions { display: flex; gap: 2px; flex-shrink: 0; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.lms-row-actions .icon-btn:disabled { opacity: 0.3; cursor: default; }
+.lms-lessons { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.lms-lesson { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.lms-lesson-main { flex: 1; min-width: 0; }
+.lms-lesson-main .strong { overflow-wrap: anywhere; }
+.lms-empty-row { padding: 6px 2px; }
+.lms-lessons > .btn { align-self: flex-start; margin-top: 4px; }
+.lms-attach-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.lms-attach-list .teacher-roster-row > span:last-child { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
+
+@media (max-width: 720px) {
+  .lms-module-head { flex-direction: column; }
+  .lms-row-actions { width: 100%; justify-content: flex-start; }
+  .lms-lesson { flex-wrap: wrap; }
+  .lms-lesson-main { flex: 1 1 calc(100% - 60px); }
+  .lms-lesson .lms-row-actions { width: 100%; justify-content: flex-end; }
+}
