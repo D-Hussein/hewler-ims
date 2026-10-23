@@ -779,6 +779,14 @@ remaining issues.)
 + cancel — `lms-live` · 16 provider / Meet errors — `lms-video`, `lms-live` (mocks) ·
 17 existing features — `regression.test.js` (32 original tests, unchanged, passing).
 
+### Upgrade (migration) check — run after Phase 9
+A database was created and filled by the ORIGINAL code (`e5744ec`: course, class,
+student, enrolment, payment), then the final code was started on the same `DATA_DIR`:
+the student's due/balance stayed 40/25, the old course became `onsite`/`draft`,
+curriculum endpoints worked on it, the payment was intact, a second boot on the migrated
+database was clean, and neither server log contained errors. (The first attempt at this
+check was invalid — a stale old-version process kept the port — and was redone.)
+
 ### Known limitations / risks
 - YouTube/Vimeo videos are not protected once the link is known (stated in UI + docs).
 - Meet links can be re-shared; rely on Meet's host admission.
