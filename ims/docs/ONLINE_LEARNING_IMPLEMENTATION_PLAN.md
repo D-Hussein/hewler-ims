@@ -1,0 +1,335 @@
+# Online Learning (LMS) — Specification & Implementation Plan
+
+Living document. Updated at the end of every phase with what was actually done and
+actually tested. Legend used throughout:
+
+- **[found]** — verified by reading the existing code.
+- **[proposed]** — design for new work.
+- **[unverified]** — cannot be confirmed until tested against a real external service.
+
+Location: `ims/docs/ONLINE_LEARNING_IMPLEMENTATION_PLAN.md` (the project's docs live in
+`ims/docs/`, next to `PROJECT_HISTORY.md` and `ROADMAP.md`).
+
+---
+
+## 1. Current system (Phase 0 findings)
+
+### 1.1 Repository & Git state at start [found]
+- Repo root `hewler-ims/`, application in `hewler-ims/ims/`.
+- Branch `claude/ecstatic-gauss-mewcf3` (tracks `origin/claude/ecstatic-gauss-mewcf3`), also `main`.
+- One commit: `e5744ec Initial import: Hewler Institute system`. Working tree clean — no
+  uncommitted or untracked user changes to protect.
+- Remote `origin` exists. Push policy for this task: **no automatic push** (see §12).
+
+### 1.2 Stack [found]
+- Node ≥ 20, Express 4, better-sqlite3 11 (SQLite, WAL, `foreign_keys = ON`), bcryptjs,
+  jsonwebtoken, cors, dotenv. No build step.
+- Frontend: vanilla JS SPA (`public/js/app.js`, ~2.9k lines, hash router), `api.js` fetch
+  wrapper with `Authorization: Bearer` token from `localStorage`. Arabic, RTL.
+- Auth: JWT (12h) carrying `id, role, linkedTeacherId, linkedStudentId, pv`;
+  `middleware/auth.js` checks signature + `password_version` per request;
+  `requireRole(...)`. No cookies → CSRF is not applicable (token is sent explicitly);
+  CORS is same-origin by default.
+- Roles: `admin` (everything), `staff` (admin surface minus user accounts/audit/backup),
+  `teacher` (portal `/api/me/teacher`, only classes in `class_teachers`), `student`
+  (portal `/api/me/student`, only own record).
+- Errors: global handler hides stacks/SQL, returns Arabic message + ref id.
+- Audit: `utils/audit.js` append-only `audit_log`.
+- Time: `utils/clock.js` — calendar days in `APP_TIMEZONE`, instants in UTC ISO.
+- Body limit 2 MB JSON.
+
+### 1.3 Data model [found]
+```
+courses (id, name, description, fee, fee_type one_time|monthly, duration, status active|inactive, archived_at)
+  └─ classes (id, name, course_id, teacher_id, schedule, room, capacity, status active|closed, closed_at, archived_at)
+       ├─ class_teachers (class_id, teacher_id)            ← teacher ↔ class assignment (many-to-many)
+       ├─ class_students (class_id, student_id, enrolled_at, withdrawn_at)  ← enrolment
+       ├─ schedule_slots, attendance_sessions/records, exams/exam_results, class_monthly_pay
+       └─ payments.class_id/month
+students (… status active|inactive, archived_at, discount_*, card_token)
+teachers (… status, archived_at)
+users (username, role, linked_teacher_id, linked_student_id, password_version)
+```
+Key facts that shape the LMS design:
+- **Enrolment and teacher assignment live at the class (cohort) level**, not the course
+  level. A course can have several classes.
+- Nothing is hard-deleted (archive via `archived_at`); schema changes are additive only
+  (`ensureColumn`, `CREATE TABLE IF NOT EXISTS`).
+- Existing `exams` are offline exams graded by the teacher (score grid). They stay as is.
+- No notification system, no file storage, no external integrations exist yet.
+
+### 1.4 Tests & local run [found]
+- `npm test` → `node --test`; `tests/helpers.js` spawns the real server on a random port
+  with a temporary `DATA_DIR` (never touches `./data`), reads the generated admin password.
+- Baseline at start: **32 tests, 32 pass, 0 fail** (Node 22.22.0, run in this session).
+- CI: `.github/workflows/test.yml` (Node 20 & 22, `npm ci && npm test`).
+- Local run: `npm install && npm start` → http://localhost:4000.
+
+### 1.5 Features that must keep working (regression scope)
+Students (CRUD, archive/restore, photos, ID card/QR), teachers, courses, classes (roster,
+multi-teacher, close, withdraw), weekly schedule (conflict detection), attendance (teacher
+today-only), exams & results, payments (duplicate guard), billing/discount engine, teacher
+payroll, expenses/accounts, dashboard, users/roles, password versioning, login
+throttling, audit log, archive page, portals, public stats. All are covered by
+`tests/regression.test.js`; it must stay green after every phase.
+
+### 1.6 Project constraints that bind this work [found in CLAUDE.md]
+- Additive schema only; never rewrite data at startup.
+- **No new npm dependency without asking the owner.** → All features below are designed
+  with zero new dependencies (Node built-ins: `crypto`, `fs`, `stream`, global `fetch`).
+  ZIP import therefore is deferred (would need a dependency or a hand-written unzip).
+- `esc()` for every interpolated value; server-side validation; audit sensitive actions.
+- UI must work on desktop and ≤720 px, RTL.
+
+---
+
+## 2. Requirements (from the owner's brief)
+1. On-site and Online course types. 2. Recorded online courses. 3. Video lessons.
+4. Curriculum: modules → lessons → attachments. 5. Progressive unlocking by admin/teacher
+rules. 6. Quizzes, grading, progress tracking. 7. Per-lesson questions/comments/replies.
+8. Live lessons with Google Meet. 9. Scheduling meetings, visible to enrolled students.
+10. Access control, attendance and notifications within available means.
+
+---
+
+## 3. Role experiences [proposed]
+
+**Admin / staff** (existing sidebar): Courses page shows type badge and a
+"المنهاج" (curriculum) button per course → curriculum editor (modules, lessons, videos,
+attachments, release rules, publish), import, quizzes & grading, discussions moderation,
+live sessions, progress report.
+
+**Teacher** (portal): new "المحتوى التعليمي" view listing the courses of the classes
+assigned to them → same curriculum editor (restricted server-side to those courses),
+quiz grading, unanswered questions, live sessions + attendance.
+
+**Student** (portal): new "دروسي" view: enrolled courses with progress bar → course page
+with module/lesson outline showing locked/unlocked state and reason → lesson page (video,
+attachments, mark complete, discussion) → quizzes → live sessions with join button.
+Notification bell for replies / new questions / live-session changes.
+
+---
+
+## 4. Database design [proposed]
+All tables are new except two additive column sets on `courses`. Every FK is explicit;
+soft deletion uses `archived_at`; progress/answers are never cascaded away by content
+edits because content is archived, never deleted.
+
+```sql
+-- Phase 1
+ALTER TABLE courses ADD delivery_mode TEXT NOT NULL DEFAULT 'onsite';  -- onsite | online
+ALTER TABLE courses ADD content_status TEXT NOT NULL DEFAULT 'draft';  -- draft | published (curriculum visibility to students)
+ALTER TABLE courses ADD access_after_close INTEGER NOT NULL DEFAULT 0; -- keep content access after a class closes
+
+-- Phase 2
+course_modules (id, course_id FK, title, description, position, status draft|published,
+                release_at, prerequisite_quiz_id, import_key, created_at, updated_at, archived_at)
+                UNIQUE(course_id, import_key) WHERE import_key IS NOT NULL
+lessons (id, module_id FK, title, description, position, duration_minutes,
+         status draft|published, release_mode immediate|manual|scheduled|after_previous,
+         manually_unlocked, available_at, tags, video_asset_id FK, import_key,
+         created_by, created_at, updated_at, archived_at)
+         UNIQUE(module_id, import_key) WHERE import_key IS NOT NULL
+lesson_attachments (id, lesson_id FK, kind file|link, title, original_name, stored_name,
+                    mime, size_bytes, sha256, url, created_by, created_at, archived_at)
+
+-- Phase 4
+video_assets (id, course_id FK, provider youtube|vimeo|bunny, external_id, status
+              pending|uploading|ready|failed, title, duration_seconds, error, attempts,
+              created_by, created_at, updated_at)
+
+-- Phase 6
+lesson_progress (student_id, lesson_id, started_at, completed_at, last_activity_at,
+                 PRIMARY KEY(student_id, lesson_id))
+
+-- Phase 7
+quizzes (id, course_id FK, module_id FK NULL, title, description, pass_percent,
+         max_attempts, time_limit_minutes, show_answers after_submit|never,
+         status draft|published, created_at, updated_at, archived_at)
+quiz_questions (id, quiz_id FK, type mcq|true_false|text, prompt, options_json,
+                correct_json, points, position, archived_at)
+quiz_attempts (id, quiz_id, student_id, attempt_no, started_at, deadline_at,
+               submitted_at, status in_progress|submitted|graded, score, max_score,
+               percent, passed, UNIQUE(quiz_id, student_id, attempt_no))
+quiz_answers (attempt_id, question_id, answer_json, is_correct, points_awarded,
+              graded_by, graded_at, feedback, PRIMARY KEY(attempt_id, question_id))
+
+-- Phase 8
+lesson_posts (id, lesson_id FK, author_user_id, author_role, parent_id FK NULL,
+              kind question|comment|reply, body, status open|answered|resolved,
+              pinned, created_at, updated_at, edited_at, deleted_at, deleted_by)
+notifications (id, user_id, type, title, body, link, created_at, read_at)
+
+-- Phase 9
+live_sessions (id, course_id FK, class_id FK NULL, title, description, starts_at (UTC),
+               timezone, duration_minutes, mode manual|google, meet_url,
+               google_event_id, status scheduled|cancelled, published, join_window_minutes,
+               created_by, created_at, updated_at, cancelled_at)
+live_attendance (session_id, student_id, status present|late|absent, source manual|google,
+                 recorded_by, recorded_at, PRIMARY KEY(session_id, student_id))
+```
+Indexes on every FK used for lookups (`course_id`, `module_id`, `lesson_id`,
+`student_id`, `user_id, read_at`, `starts_at`).
+
+**Deletion/archiving policy.** Modules, lessons, attachments, quizzes and questions are
+archived (`archived_at`), never deleted, once they exist; a lesson/quiz that has student
+progress or attempts can only be archived (unpublished items with no history may also
+only be archived — one rule, no exceptions). Student progress, attempts and answers are
+never deleted by any endpoint.
+
+**Migration & rollback.** All migrations run in `initDb()` via `CREATE TABLE IF NOT
+EXISTS` / `ensureColumn` — idempotent, additive, no data rewrite. Rollback = deploy the
+previous code: older code ignores the new tables/columns (verified by design: no existing
+query uses `SELECT *` into a strict shape that would break on extra columns — routes
+return rows as JSON, and extra fields are ignored by the old frontend). Take a DB backup
+(`/api/admin/backup` or file copy) before deploying each phase in production.
+
+---
+
+## 5. Access rules [proposed]
+
+**Can manage course content** (`canManageCourse(user, courseId)`):
+admin/staff → any non-archived course; teacher → only if assigned (`class_teachers`) to
+at least one non-archived class of that course; student → never.
+*Note:* a teacher of one cohort can edit the course's shared curriculum (curriculum is
+per course, not per class). Documented trade-off.
+
+**Active enrolment** (`activeEnrolment(studentId, courseId)`): student row not archived
+and `status='active'`; exists `class_students` in a non-archived class of the course with
+`enrolled_at ≤ today` and (`withdrawn_at` NULL or ≥ today); and the class is not
+`closed` unless `courses.access_after_close = 1`.
+
+**Lesson accessible to a student** — all must hold, evaluated server-side on every
+request that returns lesson data, video playback info, attachments, posts, progress:
+1. active enrolment in the lesson's course; course `content_status='published'`;
+2. module and lesson `status='published'`, not archived;
+3. module `release_at` (if set) ≤ now; module prerequisite quiz (if set) passed;
+4. lesson release mode: `immediate` → open; `manual` → `manually_unlocked=1`;
+   `scheduled` → `available_at ≤ now`; `after_previous` → previous published lesson in
+   course order completed by this student (or none exists).
+Published-but-locked lessons appear in the outline as titles with a lock reason; their
+content, video, attachments and discussion are never returned. Drafts never appear.
+
+Identity always comes from the JWT (`linkedStudentId`), never from the request body.
+
+---
+
+## 6. Video integration [proposed / partly unverified]
+Provider interface (`utils/video/`): `describe()`, `parseReference(input)`,
+`playback(asset) → { type:'iframe', url, expiresAt? }`, optional
+`createUpload()` / `refreshStatus()`.
+
+| Provider | Cost | Access control | Upload | Status |
+|---|---|---|---|---|
+| YouTube (unlisted) | free | **none**: anyone with the ID/link can watch; can be re-shared | manual upload on YouTube, paste link | implementable now |
+| Vimeo | paid plans for privacy | domain-level embed restriction (configured on Vimeo) | manual, paste link | implementable now (link) |
+| Bunny Stream | pay-as-you-go | embed **token authentication** (signed, expiring URLs) | direct browser→Bunny TUS upload | code + mock tests; **real test needs credentials** [unverified] |
+
+Rules: only provider + external id (+ status/duration) are stored; never video bytes.
+API keys only in environment variables; never sent to the browser or logged.
+Playback info is returned only by the lesson endpoint after the access check. For
+YouTube/Vimeo the UI and this document state clearly that the video is **not protected**
+once someone has the link. Only Bunny with token auth gives expiring links.
+
+Upload states: `pending → uploading → ready | failed`; failed uploads can be retried
+(new provider upload, same asset row, `attempts++`). A lesson whose asset is not `ready`
+shows "الفيديو قيد المعالجة" to students.
+
+## 7. Google Meet integration [proposed / partly unverified]
+- **Manual mode** (no credentials): teacher pastes a Meet link, validated against
+  `https://meet.google.com/xxx-xxxx-xxx`.
+- **Integrated mode**: Calendar API `events.insert` with
+  `conferenceData.createRequest.conferenceSolutionKey.type = "hangoutsMeet"` and
+  `conferenceDataVersion=1`, OAuth 2.0 refresh token of an institute-owned Google account,
+  minimal scope `https://www.googleapis.com/auth/calendar.events`. Tokens in env vars
+  only. Update/cancel map to `events.patch` / `events.delete`.
+- Attendance from Google (Meet REST API `conferenceRecords.participants`) requires a
+  Google Workspace edition with Meet API access; anonymous guests have no verified
+  identity, so automatic attribution is **not** implemented; manual attendance by the
+  teacher is provided instead [unverified for auto].
+- Meeting links are returned only to eligible students and only inside the join window.
+  A link can always be re-shared by a student; Meet's own "host must admit" setting is
+  the real control (documented).
+
+---
+
+## 8. Phases, dependencies and acceptance criteria
+
+| # | Phase | Depends on | Acceptance |
+|---|---|---|---|
+| 0 | Inspection & plan | — | this document; test command known |
+| 1 | Course type & content status | 0 | create/edit/list by type; type visible to admin/teacher/student; regressions green |
+| 2 | Curriculum (modules/lessons/attachments) | 1 | build multi-module curriculum from the UI; reorder; publish/hide; archive not delete; teacher limited to own courses |
+| 3 | Curriculum import (CSV/JSON) | 2 | preview; valid import; invalid file writes nothing; re-import no duplicates; imported content stays draft |
+| 4 | Video providers | 2 | link providers work end-to-end; Bunny mocked; real external upload = blocked without credentials |
+| 5 | Release rules & access control | 2 (4 for video gating) | students cannot reach locked/foreign/expired content via UI or API (IDOR tests) |
+| 6 | Progress tracking | 5 | explicit completion; idempotent; no cross-student writes; reports per role |
+| 7 | Quizzes | 5, 6 | full attempt from a student account; server-side grading; attempts/time limit; unlocks next module |
+| 8 | Lesson discussions & notifications | 5 | question + reply across two accounts; XSS-safe; rate-limited; permissions |
+| 9 | Live sessions (Meet) | 1 | manual-link flow end-to-end; eligible students only; reschedule/cancel; manual attendance; Google mode mocked |
+
+Each phase: implement → `npm test` → fix → rerun → security review of the diff → update
+this file → commit. A phase is "complete" only if all its acceptance criteria are met.
+
+### Required test list (mapped to phases)
+1 on-site course still works (P1) · 2 online course (P1) · 3 module/lesson + reorder (P2)
+· 4 link/play video (P4) · 5 upload failure + retry (P4, mocked) · 6 import + no
+duplicates (P3) · 7 locked lesson blocked (P5) · 8 teacher blocked on foreign course
+(P2) · 9 progress saved (P6) · 10 quiz attempt + result (P7) · 11 progression blocked
+when unmet (P5/P7) · 12 unlock when met (P5/P7) · 13 question + reply (P8) · 14 live
+lesson only for eligible (P9) · 15 reschedule + cancel (P9) · 16 provider/Meet errors
+(P4/P9, mocked) · 17 existing features (all phases, regression suite).
+
+---
+
+## 9. Risks
+- **Security:** IDOR on lesson/attachment/attempt ids → central access helper + negative
+  tests. Answer leakage → correct answers never serialized to students before
+  submission. XSS in posts → stored as plain text, rendered via `esc()`. Upload abuse →
+  size cap, extension + magic-byte check, random stored names, `nosniff`, attachment
+  download as `Content-Disposition: attachment`. Unlisted YouTube is not private.
+- **Performance:** SQLite single writer is fine for one institute; per-request access
+  checks are a handful of indexed queries. Attachments stream to disk (not memory).
+- **Compatibility:** additive schema; existing routes untouched except small, tested
+  additions (course fields, portal badges).
+- **Operational:** attachments live in `DATA_DIR/attachments` → must be included in
+  backups (the in-app DB backup does not include them).
+
+## 10. External configuration needed (no secrets in Git)
+See `docs/LMS_SETUP.md` (created in Phase 4/9). Variables: `VIDEO_PROVIDER_BUNNY_*`
+(library id, API key, token security key, CDN host), `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `GOOGLE_CALENDAR_ID`,
+`ATTACHMENT_MAX_MB`.
+
+---
+
+## 11. Status tracker
+
+| Phase | Status | Commit | Notes |
+|---|---|---|---|
+| 0 | complete | (this commit) | baseline 32/32 tests pass |
+| 1 | not started | | |
+| 2 | not started | | |
+| 3 | not started | | |
+| 4 | not started | | |
+| 5 | not started | | |
+| 6 | not started | | |
+| 7 | not started | | |
+| 8 | not started | | |
+| 9 | not started | | |
+
+## 12. Git / push policy for this task
+Commit per phase on `claude/ecstatic-gauss-mewcf3`. No push is performed automatically;
+pushing is left for the owner's explicit decision.
+
+---
+
+## 13. Phase log
+(Each phase appends: summary, files, migrations, commands run, results, security review,
+remaining issues.)
+
+### Phase 0 — Inspection & plan — complete
+- Read: CLAUDE.md, README, docs, `db/db.js`, `server.js`, `middleware/auth.js`, all
+  route files touching courses/classes/exams/portals, utils, tests, frontend router/nav.
+- Commands: `git status`, `git log`, `npm install`, `npm test` → 32/32 pass.
+- No application code or schema changed in this phase.
