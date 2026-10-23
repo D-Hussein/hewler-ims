@@ -21,7 +21,9 @@ async function api(path, options = {}) {
     throw err;
   }
   if (!res.ok) {
-    throw new Error((data && data.error) || "Request failed");
+    const err = new Error((data && data.error) || "Request failed");
+    err.body = data; // e.g. the full list of problems in a rejected curriculum import
+    throw err;
   }
   return data;
 }

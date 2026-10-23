@@ -35,3 +35,7 @@
   .lms-lesson-main { flex: 1 1 calc(100% - 60px); }
   .lms-lesson .lms-row-actions { width: 100%; justify-content: flex-end; }
 }
+
+/* ---------- Curriculum import ---------- */
+.lms-import-items { display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; }
+.lms-error-list { margin: 8px 0 0; padding-inline-start: 18px; font-size: 13px; color: var(--ink); max-height: 220px; overflow-y: auto; }

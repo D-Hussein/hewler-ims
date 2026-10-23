@@ -310,7 +310,7 @@ See `docs/LMS_SETUP.md` (created in Phase 4/9). Variables: `VIDEO_PROVIDER_BUNNY
 | 0 | complete | (this commit) | baseline 32/32 tests pass |
 | 1 | complete | see git log ("LMS phase 1") | 40/40 tests |
 | 2 | complete | see git log ("LMS phase 2") | 58/58 tests |
-| 3 | not started | | |
+| 3 | complete | see git log ("LMS phase 3") | 67/67 tests |
 | 4 | not started | | |
 | 5 | not started | | |
 | 6 | not started | | |
@@ -409,3 +409,42 @@ remaining issues.)
 - **Remaining:** students cannot see the curriculum yet — by design until Phase 5
   (access rules). ZIP bundles of lessons are not supported (no unzip without a new
   dependency); single ZIP files can be attached as-is.
+
+### Phase 3 — Bulk curriculum import — complete
+- **Formats:** CSV (one row per lesson, UTF-8, Excel BOM accepted, RFC 4180 quoting) and
+  JSON. ZIP bundles are **not** supported (would need an unzip dependency — not added
+  per CLAUDE.md); files are attached per lesson in the editor instead.
+  CSV columns: `module_key, module_title*, module_description, lesson_key,
+  lesson_title*, lesson_description, duration_minutes, release_mode
+  (immediate|manual|scheduled|after_previous), available_at (ISO-8601 **with** zone,
+  e.g. 2030-01-15T18:00:00+03:00), tags, link_title, link_url`. A template is
+  downloadable from the import dialog.
+  JSON: `{ "modules": [ { "key", "title", "description", "lessons": [ { "key", "title",
+  "description", "durationMinutes", "releaseMode", "availableAt", "tags",
+  "links": [ { "title", "url" } ] } ] } ] }`.
+- **Behaviour:** `POST /api/curriculum/courses/:id/import/preview` (never writes — runs the
+  real import inside a transaction that is always rolled back) and `/import/commit`
+  (one transaction: all or nothing). All errors are collected and returned together;
+  any error → 400 and nothing written. Keys (given or derived from titles) make
+  re-imports idempotent: matched drafts are updated, published/archived items are
+  skipped, links de-duplicated by URL. New items are drafts unless "publish" is ticked;
+  imported lessons default to `manual` release (locked) unless the file sets a mode.
+  Limits: 1 MB text, 100 modules, 1000 lessons, 10 links per lesson; keys restricted to
+  letters/digits/`_.:-`. Audited as `lms.import` with counts.
+- **UI:** "⬆ استيراد منهاج" in the curriculum editor → file picker, publish checkbox,
+  preview report (created/updated/skipped per item, or the full error list), confirm.
+- **Files:** `utils/csv.js` (new), `utils/curriculumImport.js` (new),
+  `routes/curriculum.js`, `utils/audit.js`, `public/js/lms.js`, `public/js/api.js`
+  (errors now carry the response body), `public/css/lms.css`,
+  `tests/lms-import.test.js` (new).
+- **Tests run:** `npm test` → 67 tests, 67 pass (9 new: preview writes nothing; commit
+  as drafts in file order with manual release, quoting, UTC conversion, links, audit;
+  identical re-import = no duplicates; published/archived untouched; invalid file with 7
+  different errors → 400 and zero rows written; 10 structural failure cases incl. unsafe
+  key `../../etc`; JSON + explicit publish; row limit; cross-teacher refusal).
+- **UI check (browser):** invalid file shows every error; valid file preview → confirm →
+  imported as drafts (verified through the API); desktop + 390 px, no overflow. The only
+  console message is the expected 400 for the invalid file.
+- **Large files:** the import file is text ≤ 1 MB carried in the JSON body; attachments
+  and videos are never part of the import (attachments stream to disk — Phase 2; videos
+  go to the provider — Phase 4).

@@ -42,6 +42,7 @@ const ACTIONS = {
   LMS_CONTENT_ARCHIVE: "lms.content_archive",
   LMS_CONTENT_RESTORE: "lms.content_restore",
   LMS_LESSON_RELEASE: "lms.lesson_release",
+  LMS_IMPORT: "lms.import",
 };
 
 function actorFrom(req) {

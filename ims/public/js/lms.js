@@ -106,6 +106,7 @@ async function renderCurriculumEditor(main, courseId) {
         <div class="actions">
           ${c.canPublishCourse ? `<button class="btn btn-outline" id="toggle-course">${c.content_status === "published" ? "إخفاء المحتوى عن الطلاب" : "نشر المحتوى للطلاب"}</button>` : ""}
           <label class="check-line lms-inline-check"><input type="checkbox" id="show-archived" ${showArchived ? "checked" : ""} /> <span>إظهار المؤرشف</span></label>
+          <button class="btn btn-outline" id="import-btn">⬆ استيراد منهاج</button>
           <button class="btn btn-primary" id="add-module">+ وحدة جديدة</button>
         </div>
       </div>
@@ -168,6 +169,7 @@ async function renderCurriculumEditor(main, courseId) {
 
     document.getElementById("show-archived").addEventListener("change", (e) => { showArchived = e.target.checked; draw(); });
     document.getElementById("add-module").addEventListener("click", () => openModuleForm(null, courseId, draw));
+    document.getElementById("import-btn").addEventListener("click", () => openImportModal(courseId, draw));
     const toggle = document.getElementById("toggle-course");
     if (toggle) toggle.addEventListener("click", guard(async () => {
       await post(`/curriculum/courses/${courseId}/content-status`, { contentStatus: c.content_status === "published" ? "draft" : "published" });
@@ -329,4 +331,90 @@ function openAttachmentsModal(lesson, onChanged) {
       refresh();
     } catch (err) { e.target.disabled = false; showFormError(err.message); }
   });
+}
+
+/* ---------- Curriculum import ---------- */
+const IMPORT_TEMPLATE_CSV = [
+  "module_key,module_title,module_description,lesson_key,lesson_title,lesson_description,duration_minutes,release_mode,available_at,tags,link_title,link_url",
+  "m1,الوحدة الأولى,مقدمة الكورس,l1,مرحبًا بك,نظرة عامة,10,immediate,,مقدمة,,",
+  "m1,الوحدة الأولى,,l2,الدرس الثاني,,20,after_previous,,,مرجع,https://example.com",
+  "m2,الوحدة الثانية,,l1,درس مجدول,,25,scheduled,2030-01-15T18:00:00+03:00,,,",
+].join("\r\n");
+
+function openImportModal(courseId, onDone) {
+  let loaded = null; // { format, content }
+  openModal("استيراد منهاج كامل", `
+    <p class="small">ارفع ملف <b>CSV</b> (سطر لكل درس) أو <b>JSON</b>. تُعرض معاينة كاملة أولًا ولا يُكتب شيء قبل التأكيد.
+    المحتوى المستورد يبقى <b>مسودة</b> ومقفلًا (فتح يدوي) ما لم تحدد غير ذلك، وإعادة استيراد الملف نفسه لا تنشئ نسخًا مكررة.</p>
+    <div class="actions" style="margin-bottom:12px"><button class="btn btn-sm btn-ghost" id="tpl-btn">⬇ تنزيل نموذج CSV</button></div>
+    <div class="field"><label>الملف (حتى 1 ميغابايت)</label><input type="file" id="f-import" accept=".csv,.json,text/csv,application/json" /></div>
+    <label class="check-line"><input type="checkbox" id="f-publish" /> <span>نشر الوحدات والدروس الجديدة مباشرة (تبقى خاضعة لقواعد الإتاحة)</span></label>
+    <div id="import-report"></div>
+    <div id="form-error" class="error-text hidden"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إلغاء</button>
+      <button class="btn btn-outline" id="preview-btn" disabled>معاينة</button>
+      <button class="btn btn-primary" id="commit-btn" disabled>تأكيد الاستيراد</button></div>`, 680);
+  const err = document.getElementById("form-error");
+  const reportEl = document.getElementById("import-report");
+  const previewBtn = document.getElementById("preview-btn");
+  const commitBtn = document.getElementById("commit-btn");
+  const publishBox = document.getElementById("f-publish");
+  const resetPreview = () => { commitBtn.disabled = true; reportEl.innerHTML = ""; };
+  document.getElementById("cancel-btn").addEventListener("click", closeModal);
+  document.getElementById("tpl-btn").addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob(["\ufeff" + IMPORT_TEMPLATE_CSV], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a"); a.href = url; a.download = "curriculum-template.csv"; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  });
+  publishBox.addEventListener("change", resetPreview);
+  document.getElementById("f-import").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    loaded = null; resetPreview(); err.classList.add("hidden"); previewBtn.disabled = true;
+    if (!file) return;
+    if (file.size > 1024 * 1024) return showFormError("حجم الملف يتجاوز 1 ميغابايت");
+    const format = /\.json$/i.test(file.name) ? "json" : "csv";
+    const reader = new FileReader();
+    reader.onload = () => { loaded = { format, content: String(reader.result) }; previewBtn.disabled = false; };
+    reader.onerror = () => showFormError("تعذّرت قراءة الملف");
+    reader.readAsText(file, "utf-8");
+  });
+  const send = (kind) => api(`/curriculum/courses/${courseId}/import/${kind}`, {
+    method: "POST", body: JSON.stringify({ ...loaded, publish: publishBox.checked }),
+  });
+  function drawReport(r, done) {
+    const label = { created: "جديد", updated: "تحديث", skipped: "تجاوز" };
+    const tone = { created: "badge-success", updated: "badge-accent", skipped: "badge-muted" };
+    reportEl.innerHTML = `
+      <div class="fee-banner ${done ? "fee-banner-success" : "fee-banner-warning"}" style="margin:8px 0">
+        <div class="fee-banner-msg">${done ? "✓ تم الاستيراد" : "معاينة — لم يُكتب شيء بعد"}</div>
+        <div class="fee-banner-total">الوحدات: ${r.modules.created} جديدة · ${r.modules.updated} تحديث · ${r.modules.skipped} تجاوز —
+          الدروس: ${r.lessons.created} جديد · ${r.lessons.updated} تحديث · ${r.lessons.skipped} تجاوز — الروابط: ${r.links.created} جديد</div>
+      </div>
+      <div class="lms-import-items">${r.items.map((it) => `
+        <div class="teacher-roster-row"><span>${it.type === "module" ? "📁" : "📄"} ${esc(it.title)} <span class="muted small mono">${esc(it.key)}</span></span>
+        <span><span class="badge ${tone[it.action]}">${label[it.action]}</span>${it.reason ? ` <span class="muted small">${esc(it.reason)}</span>` : ""}</span></div>`).join("")}</div>`;
+  }
+  async function guarded(btn, fn) {
+    btn.disabled = true; err.classList.add("hidden");
+    try { await fn(); } catch (e) { btn.disabled = false; showFormError(e.message); }
+  }
+  previewBtn.addEventListener("click", () => guarded(previewBtn, async () => {
+    try {
+      const r = await send("preview");
+      drawReport(r, false); commitBtn.disabled = false; previewBtn.disabled = false;
+    } catch (e) {
+      // The server lists every problem in the file at once; show them all.
+      if (!e.body || !e.body.errors) throw e;
+      previewBtn.disabled = false;
+      reportEl.innerHTML = `<div class="fee-banner fee-banner-danger" style="margin:8px 0"><div class="fee-banner-msg">${esc(e.body.error)}</div>
+        <ul class="lms-error-list">${e.body.errors.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
+    }
+  }));
+  commitBtn.addEventListener("click", () => guarded(commitBtn, async () => {
+    const r = await send("commit");
+    drawReport(r, true);
+    previewBtn.disabled = true;
+    document.getElementById("cancel-btn").textContent = "إغلاق";
+    document.getElementById("cancel-btn").addEventListener("click", onDone);
+  }));
 }

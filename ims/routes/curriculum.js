@@ -12,6 +12,7 @@ const { nowInstant } = require("../utils/clock");
 const access = require("../utils/lmsAccess");
 const { parseModule, parseLesson, text, webUrl, LIMITS } = require("../utils/lmsValidate");
 const attachments = require("../utils/attachments");
+const curriculumImport = require("../utils/curriculumImport");
 
 const router = express.Router();
 
@@ -254,6 +255,32 @@ router.post("/lessons/:id/restore", (req, res) => {
   audit.record(req, { action: audit.ACTIONS.LMS_CONTENT_RESTORE, entity: "lesson", entityId: l.id, summary: `استعادة الدرس "${l.title}"` });
   res.json({ ok: true });
 });
+
+// ---------- bulk import ----------
+
+// body: { format: "csv" | "json", content: "<file text>", publish?: boolean }
+// preview never writes; commit writes everything or nothing.
+function importHandler(dryRun) {
+  return (req, res) => {
+    const courseId = loadManaged(req, res, "course", req.params.courseId);
+    if (!courseId) return;
+    const b = req.body || {};
+    const parsed = curriculumImport.parse(b.format, b.content);
+    if (parsed.errors) return res.status(400).json({ error: "الملف يحتوي على أخطاء ولم يُستورد أي شيء", errors: parsed.errors });
+    const publish = b.publish === true;
+    const report = curriculumImport.run(courseId, parsed.modules, { publish, userId: req.user.id, dryRun });
+    if (!dryRun) {
+      audit.record(req, {
+        action: audit.ACTIONS.LMS_IMPORT, entity: "course", entityId: courseId,
+        summary: `استيراد منهاج: ${report.modules.created} وحدة جديدة، ${report.lessons.created} درس جديد، ${report.lessons.updated} درس محدّث، ${report.lessons.skipped} متجاوز${publish ? " (منشور)" : " (مسودة)"}`,
+        after: { modules: report.modules, lessons: report.lessons, links: report.links, publish },
+      });
+    }
+    res.json({ dryRun, publish, ...report });
+  };
+}
+router.post("/courses/:courseId/import/preview", importHandler(true));
+router.post("/courses/:courseId/import/commit", importHandler(false));
 
 // ---------- attachments ----------
 
