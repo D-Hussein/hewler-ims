@@ -14,6 +14,7 @@ const access = require("../utils/lmsAccess");
 const video = require("../utils/video");
 const attachments = require("../utils/attachments");
 const { nowInstant } = require("../utils/clock");
+const progress = require("../utils/lmsProgress");
 
 const router = express.Router();
 router.use(requireAuth, requireRole("student"));
@@ -29,17 +30,11 @@ function lockView(lock) {
   return { reason: lock.reason, unlockAt: lock.unlockAt || null, requiresLessonId: lock.requiresLessonId || null, quizId: lock.quizId || null };
 }
 
-function outlineSummary(outline) {
-  const all = outline.modules.flatMap((m) => m.lessons);
-  const completed = all.filter((x) => x.completed).length;
-  return { totalLessons: all.length, completedLessons: completed, percent: all.length ? Math.round((completed / all.length) * 100) : 0 };
-}
-
 router.get("/courses", (req, res) => {
   const sid = req.user.linkedStudentId;
   const list = access.enrolledCourseIds(sid).map((id) => {
     const o = access.studentOutline(sid, id);
-    return { id, name: o.course.name, description: o.course.description, delivery_mode: o.course.delivery_mode, ...outlineSummary(o) };
+    return { id, name: o.course.name, description: o.course.description, delivery_mode: o.course.delivery_mode, ...progress.studentCourseProgress(sid, id) };
   });
   res.json(list);
 });
@@ -49,7 +44,7 @@ router.get("/courses/:courseId", (req, res) => {
   if (!o) return res.status(404).json({ error: "الكورس غير موجود أو غير متاح لك" });
   res.json({
     id: o.course.id, name: o.course.name, description: o.course.description, delivery_mode: o.course.delivery_mode,
-    ...outlineSummary(o),
+    ...progress.studentCourseProgress(req.user.linkedStudentId, o.course.id),
     modules: o.modules.map((m) => ({
       id: m.module.id, title: m.module.title, description: m.module.description, locked: m.locked, lock: lockView(m.lock),
       lessons: m.lessons.map((x) => ({

@@ -61,3 +61,4 @@
 .lms-lesson-nav { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
 .lms-lesson-nav .btn { max-width: 100%; white-space: normal; text-align: start; }
 .lms-video-pending { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }
+.lms-nowrap { white-space: nowrap; flex-shrink: 0; }

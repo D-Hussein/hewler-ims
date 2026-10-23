@@ -191,6 +191,7 @@ async function route() {
       if (view === "teacher-attendance") await renderTeacherAttendance(main);
       else if (view === "teacher-content") await renderContentCourses(main);
       else if (view === "curriculum" && parts[1]) { renderNav("teacher-content"); await renderCurriculumEditor(main, parts[1]); }
+      else if (view === "progress" && parts[1]) { renderNav("teacher-content"); await renderCourseProgress(main, parts[1]); }
       else if (view === "teacher-payroll") await renderTeacherPayroll(main);
       else if (view === "teacher-schedule") await renderTeacherSchedule(main);
       else await renderTeacherHome(main);
@@ -208,6 +209,7 @@ async function route() {
     else if (view === "courses") await renderCourses(main);
     else if (view === "content") await renderContentCourses(main);
     else if (view === "curriculum" && parts[1]) { renderNav("content"); await renderCurriculumEditor(main, parts[1]); }
+    else if (view === "progress" && parts[1]) { renderNav("content"); await renderCourseProgress(main, parts[1]); }
     else if (view === "classes" && parts[1]) await renderClassDetail(main, parts[1]);
     else if (view === "classes") await renderClasses(main);
     else if (view === "schedule") await renderSchedule(main);
@@ -622,7 +624,9 @@ async function renderStudentDetail(main, id) {
     </div>
     ${renderCompletionsCard(s.completions)}
     ${renderNotesCard(s.teacherNotes, { canAdd: true, canDelete: true })}
-    ${renderExamResultsCard(s.examResults)}`;
+    ${renderExamResultsCard(s.examResults)}
+    <div id="online-progress-slot"></div>`;
+  loadStudentOnlineProgress(s.id); // LMS: online-course progress card (public/js/lms.js)
 
   document.getElementById("add-note-btn").addEventListener("click", () => {
     openAddNoteForm(s.id, s.classes, () => renderStudentDetail(main, id));

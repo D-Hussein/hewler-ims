@@ -14,6 +14,7 @@ const { parseModule, parseLesson, text, webUrl, LIMITS } = require("../utils/lms
 const attachments = require("../utils/attachments");
 const curriculumImport = require("../utils/curriculumImport");
 const video = require("../utils/video");
+const progress = require("../utils/lmsProgress");
 
 const router = express.Router();
 
@@ -118,6 +119,41 @@ router.post("/courses/:courseId/content-status", (req, res) => {
     });
   }
   res.json({ ok: true });
+});
+
+// ---------- progress reports ----------
+
+// A teacher sees only the students of the classes they teach; admin/staff see everyone.
+router.get("/courses/:courseId/progress", (req, res) => {
+  const courseId = loadManaged(req, res, "course", req.params.courseId);
+  if (!courseId) return;
+  const teacherId = access.isManagerRole(req.user) ? null : req.user.linkedTeacherId;
+  const course = db.prepare("SELECT id, name, delivery_mode, content_status FROM courses WHERE id = ?").get(courseId);
+  res.json({ course, ...progress.courseReport(courseId, teacherId) });
+});
+
+router.get("/progress-overview", (req, res) => {
+  const ids = access.managedCourseIds(req.user);
+  const teacherId = access.isManagerRole(req.user) ? null : req.user.linkedTeacherId;
+  const courses = db.prepare("SELECT id, name FROM courses WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE").all()
+    .filter((c) => ids === null || ids.includes(c.id));
+  res.json(courses.map((c) => ({ id: c.id, name: c.name, ...progress.courseReport(c.id, teacherId).summary })));
+});
+
+// One student's online progress across their courses — for the admin student profile.
+router.get("/students/:studentId/progress", (req, res) => {
+  if (!access.isManagerRole(req.user)) return res.status(403).json(FORBIDDEN);
+  const student = db.prepare("SELECT id FROM students WHERE id = ?").get(req.params.studentId);
+  if (!student) return res.status(404).json({ error: "الطالب غير موجود" });
+  const courses = db
+    .prepare(
+      `SELECT DISTINCT c.id, c.name, c.delivery_mode FROM class_students cs JOIN classes cl ON cl.id = cs.class_id
+       JOIN courses c ON c.id = cl.course_id WHERE cs.student_id = ? AND c.archived_at IS NULL ORDER BY c.name COLLATE NOCASE`
+    )
+    .all(student.id)
+    .map((c) => ({ ...c, ...progress.studentCourseProgress(student.id, c.id) }))
+    .filter((c) => c.totalLessons > 0);
+  res.json(courses);
 });
 
 // ---------- modules ----------

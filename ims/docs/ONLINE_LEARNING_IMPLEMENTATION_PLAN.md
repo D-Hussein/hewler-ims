@@ -313,7 +313,7 @@ See `docs/LMS_SETUP.md` (created in Phase 4/9). Variables: `VIDEO_PROVIDER_BUNNY
 | 3 | complete | see git log ("LMS phase 3") | 67/67 tests |
 | 4 | **partially complete — real-provider verification blocked** | see git log ("LMS phase 4") | 82/82 tests; Bunny only against a mock; YouTube unreachable from the build sandbox |
 | 5 | complete (rules 4–6 delivered with Phase 7) | see git log ("LMS phase 5") | 102/102 tests |
-| 6 | not started | | |
+| 6 | complete | see git log ("LMS phase 6") | 111/111 tests |
 | 7 | not started | | |
 | 8 | not started | | |
 | 9 | not started | | |
@@ -553,3 +553,37 @@ remaining issues.)
   expire (TTL); the platform signs per request (tested against the mock). Expiry
   enforcement itself is done by Bunny and is unverified here (see Phase 4). YouTube and
   Vimeo links cannot be revoked — documented in the UI and `docs/LMS_SETUP.md`.
+
+### Phase 6 — Progress tracking — complete
+- **Definitions** (`utils/lmsProgress.js`): *started* = first opening of an open lesson;
+  *completed* = explicit "✓ أنهيت هذا الدرس" by the student on an open lesson (opening a
+  page never completes it; no browser-reported watch time is used); percentage
+  denominator = currently published, non-archived lessons in published, non-archived
+  modules (drafts never count; archiving a lesson removes it from the denominator but
+  keeps the row); module complete = all its counted lessons complete; course complete =
+  all counted lessons complete **and** all required quizzes passed (quiz part plugged in
+  by Phase 7 through `setCourseRequirements`). One row per (student, lesson) primary key
+  → a lesson can never be counted twice; `completed_at` keeps the first completion.
+- **API:** learner course list/outline now return `startedLessons, completedLessons,
+  percent, totalModules, completedModules, lastActivityAt, courseCompleted, completedAt`.
+  `/api/curriculum/courses/:id/progress` (per-student table + per-lesson started/completed
+  counts + summary; **teachers only see students of the classes they teach**),
+  `/api/curriculum/progress-overview` (per manageable course), `/api/curriculum/
+  students/:id/progress` (admin/staff only). Withdrawn students are flagged and excluded
+  from averages.
+- **UI:** "📊 تقدم الطلاب" page from the curriculum editor (stat cards, progress bars,
+  lessons/modules done, last activity, per-lesson counts); content list cards show
+  students/average/completions; admin student profile gains "التقدم في المحتوى
+  الإلكتروني"; student "دروسي" and course page show progress bars.
+- **Files:** `utils/lmsProgress.js` (new), `routes/curriculum.js`, `routes/learn.js`,
+  `public/js/lms.js`, `public/js/app.js` (profile slot + routes), `public/css/lms.css`,
+  `tests/lms-progress.test.js` (new).
+- **Tests run:** `npm test` → 111 tests, 111 pass. New (9): opening ≠ completing;
+  repeated and concurrent completion counted once; course completion with draft
+  excluded; later lesson lowers %, archiving restores it; body `studentId` ignored — no
+  cross-student write; admin report numbers incl. per-lesson counts and average;
+  teacher sees only own-class students (two teachers, two classes, one course);
+  admin-only student progress (teacher/student 403); withdrawn flagged and excluded.
+- **Browser check:** admin and teacher reports, content overview, admin student profile
+  card, student "دروسي" — desktop + 390 px, no console errors, no overflow; fixed a
+  mixed-direction label in the per-lesson list found during the check.

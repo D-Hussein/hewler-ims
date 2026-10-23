@@ -75,7 +75,8 @@ async function downloadAuthed(path, filename) {
 
 /* ---------- Content courses list (admin/staff/teacher) ---------- */
 async function renderContentCourses(main) {
-  const courses = await api("/curriculum/courses");
+  const [courses, overview] = await Promise.all([api("/curriculum/courses"), api("/curriculum/progress-overview")]);
+  const ov = Object.fromEntries(overview.map((o) => [o.id, o]));
   const isTeacher = CURRENT_USER.role === "teacher";
   main.innerHTML = `
     <div class="section-header">
@@ -87,6 +88,7 @@ async function renderContentCourses(main) {
         ${deliveryBadge(c.delivery_mode)}${contentStatusBadge(c.content_status)}
         <h3>${esc(c.name)}</h3>
         <div class="muted small">${c.moduleCount} وحدة · ${c.lessonCount} درس (${c.publishedLessonCount} منشور)</div>
+        ${ov[c.id] && ov[c.id].students ? `<div class="muted small">${ov[c.id].students} طالب · متوسط التقدم ${ov[c.id].averagePercent}% · أكمل ${ov[c.id].completedCourse}</div>${progressBarHTML(ov[c.id].averagePercent)}` : ""}
       </a>`).join("")}</div>`}`;
 }
 
@@ -106,6 +108,7 @@ async function renderCurriculumEditor(main, courseId) {
         <div class="actions">
           ${c.canPublishCourse ? `<button class="btn btn-outline" id="toggle-course">${c.content_status === "published" ? "إخفاء المحتوى عن الطلاب" : "نشر المحتوى للطلاب"}</button>` : ""}
           <label class="check-line lms-inline-check"><input type="checkbox" id="show-archived" ${showArchived ? "checked" : ""} /> <span>إظهار المؤرشف</span></label>
+          <a class="btn btn-outline" href="#/progress/${courseId}">📊 تقدم الطلاب</a>
           <button class="btn btn-outline" id="import-btn">⬆ استيراد منهاج</button>
           <button class="btn btn-primary" id="add-module">+ وحدة جديدة</button>
         </div>
@@ -655,4 +658,47 @@ async function renderStudentLesson(main, lessonId) {
     try { await api(`/learn/lessons/${l.id}/complete`, { method: "POST" }); renderStudentLesson(main, l.id); }
     catch (e) { done.disabled = false; alert(e.message); }
   });
+}
+
+/* ---------- Progress reports (admin/staff/teacher) ---------- */
+async function renderCourseProgress(main, courseId) {
+  const r = await api(`/curriculum/courses/${courseId}/progress`);
+  const isTeacher = CURRENT_USER.role === "teacher";
+  main.innerHTML = `
+    <a href="#/curriculum/${courseId}" class="back-link">→ محرر المنهاج</a>
+    <div class="section-header"><div><div class="eyebrow">تقدم الطلاب${isTeacher ? " · طلاب فصولك" : ""}</div><h2>${esc(r.course.name)}</h2></div></div>
+    <div class="stat-grid">
+      ${statCard("الطلاب النشطون", r.summary.students)}
+      ${statCard("متوسط التقدم", r.summary.averagePercent + "%", "", "accent")}
+      ${statCard("أكملوا الكورس", r.summary.completedCourse, "", "success")}
+      ${statCard("الدروس المنشورة", r.summary.totalLessons)}
+    </div>
+    <div class="card no-pad"><table class="table"><thead><tr><th>الطالب</th><th>الفصل</th><th>التقدم</th><th>الدروس</th><th>الوحدات</th><th>آخر نشاط</th></tr></thead>
+      <tbody>${r.students.length === 0 ? `<tr><td colspan="6">${emptyState("لا يوجد طلاب")}</td></tr>` : r.students.map((s) => `
+        <tr>
+          <td class="strong">${esc(s.name)} ${s.courseCompleted ? '<span class="badge badge-success fee-type-badge">أكمل</span>' : ""}${s.withdrawn ? '<span class="badge badge-danger fee-type-badge">منسحب</span>' : ""}</td>
+          <td class="muted small">${esc(s.classNames || "")}</td>
+          <td style="min-width:140px">${progressBarHTML(s.percent)}</td>
+          <td class="mono">${s.completedLessons}/${s.totalLessons}</td>
+          <td class="mono">${s.completedModules}/${s.totalModules}</td>
+          <td class="muted small">${s.lastActivityAt ? esc(fmtDateTime(s.lastActivityAt)) : "—"}</td>
+        </tr>`).join("")}</tbody></table></div>
+    <div class="card" style="margin-top:16px"><h3>إكمال كل درس</h3>
+      ${r.lessons.length === 0 ? emptyState("لا توجد دروس منشورة") : `<div class="lms-attach-list">${r.lessons.map((l) => `
+        <div class="teacher-roster-row"><span>${esc(l.title)} <span class="muted small">${esc(l.moduleTitle)}</span></span>
+        <span class="small lms-nowrap">بدأه ${l.started} · أكمله ${l.completed}</span></div>`).join("")}</div>`}
+    </div>`;
+}
+
+async function loadStudentOnlineProgress(studentId) {
+  const slot = document.getElementById("online-progress-slot");
+  if (!slot) return;
+  try {
+    const rows = await api(`/curriculum/students/${studentId}/progress`);
+    if (!rows.length) return;
+    slot.innerHTML = `<div class="card" style="margin-top:20px"><h3>التقدم في المحتوى الإلكتروني</h3>${rows.map((c) => `
+      <div class="mini-row"><div class="card-header-row" style="margin-bottom:4px"><span class="strong">${esc(c.name)} ${deliveryBadge(c.delivery_mode)}</span>
+      <span class="muted small">${c.completedLessons}/${c.totalLessons} درس${c.lastActivityAt ? " · آخر نشاط " + esc(fmtDateTime(c.lastActivityAt)) : ""}</span></div>
+      ${progressBarHTML(c.percent)}</div>`).join("")}</div>`;
+  } catch (e) { /* the profile itself is unaffected */ }
 }
