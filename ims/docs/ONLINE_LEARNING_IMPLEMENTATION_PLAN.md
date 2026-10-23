@@ -312,7 +312,7 @@ See `docs/LMS_SETUP.md` (created in Phase 4/9). Variables: `VIDEO_PROVIDER_BUNNY
 | 2 | complete | see git log ("LMS phase 2") | 58/58 tests |
 | 3 | complete | see git log ("LMS phase 3") | 67/67 tests |
 | 4 | **partially complete — real-provider verification blocked** | see git log ("LMS phase 4") | 82/82 tests; Bunny only against a mock; YouTube unreachable from the build sandbox |
-| 5 | not started | | |
+| 5 | complete (rules 4–6 delivered with Phase 7) | see git log ("LMS phase 5") | 102/102 tests |
 | 6 | not started | | |
 | 7 | not started | | |
 | 8 | not started | | |
@@ -504,3 +504,52 @@ remaining issues.)
 - **Effect on later phases:** Phases 5–9 do not depend on a real provider: they only
   rely on `video_assets.status` (tested) and the provider's `playback()` contract.
   Their video-related assertions use YouTube links (format only) and the Bunny mock.
+
+### Phase 5 — Release rules & access control — complete
+- **Phase-split adjustment (documented):** rule 3 "open after completing the previous
+  lesson" needs completion data, so the `lesson_progress` table and the explicit
+  "complete" action are created here (Phase 6 builds tracking/reports on top). Rules 4–6
+  (unlock next module by passing a quiz, pass mark, retakes) need quizzes and are wired
+  in Phase 7 through the `setQuizPassedResolver` hook already present in the engine.
+- **Engine** (`utils/lmsAccess.js`): `activeEnrolment` (student active & not archived;
+  non-archived class of the course; enrolled on/before today; not withdrawn before
+  today; class not closed unless `access_after_close`; course not archived and content
+  published), `studentOutline` (published, non-archived modules/lessons in course order,
+  each `open`/`locked` with reason/unlockAt), `studentLessonAccess` (404 = must not know
+  it exists; 403 = locked; 200 = open). Rules: `immediate`; `manual` (teacher toggle);
+  `scheduled` (UTC instant ≤ now); `after_previous` (previous published lesson in course
+  order completed); module `release_at`; module prerequisite quiz hook.
+- **Learner API** `/api/learn` (student role only; identity from JWT only): course list
+  with progress, outline (titles + lock reasons only — no content for locked lessons),
+  lesson detail (description, ready video only — Bunny URL freshly signed per request —,
+  attachments without storage names, prev/next), attachment download (access re-checked
+  per download), explicit completion (idempotent; refused for locked lessons). Opening a
+  lesson records `started_at`/`last_activity_at` only — never completion.
+- **UI:** student nav "دروسي" → course cards with progress → course outline with
+  ✅/▶/🔒 and reasons → lesson page (responsive 16:9 player, description, attachments,
+  "✓ أنهيت هذا الدرس", previous/next with lock state). Typing a locked lesson's URL
+  shows the lock message (server 403). Editor: 🔒/🔓 one-click manual unlock.
+- **Files:** `db/db.js`, `server.js`, `utils/lmsAccess.js`, `routes/learn.js` (new),
+  `public/js/lms.js`, `public/js/app.js`, `public/css/lms.css`,
+  `tests/lms-access.test.js` (new).
+- **Tests run:** `npm test` → 102 tests, 102 pass. New (20): outline hides drafts/draft
+  modules and never carries content; course list only active published enrolments;
+  open lesson content + byte-exact attachment download; 4 locked kinds → 403 without
+  content; drafts/draft module/draft course/unknown/malformed ids (`abc`, `1 OR 1=1`,
+  `../1`) → 404; IDOR from another course's student on lesson, outline, attachment,
+  completion (and reverse) → 404; locked lesson cannot be completed; completion
+  idempotent; after_previous unlocks only after completion; manual unlock/re-lock;
+  scheduled lesson opens by itself after its time; module release date; withdrawn
+  student; future enrolment; closed class vs `access_after_close`; unpublishing the
+  course hides lessons and attachments; archived lesson hidden but its progress row
+  survives (checked directly in the test database); archived attachment not
+  downloadable; not-ready video never handed out, ready Bunny video signed per request
+  (mock); staff/teacher/anonymous refused on the learner API; student refused on the
+  management API.
+- **Browser check:** student account: "دروسي" → course → lesson → complete → next lesson
+  unlocked; direct navigation to a locked lesson shows the lock; desktop + 390 px, no
+  overflow. The single console 403 is that intentional locked-lesson request.
+- **Leaked/expired video links:** only Bunny with token auth can make a leaked URL
+  expire (TTL); the platform signs per request (tested against the mock). Expiry
+  enforcement itself is done by Bunny and is unverified here (see Phase 4). YouTube and
+  Vimeo links cannot be revoked — documented in the UI and `docs/LMS_SETUP.md`.

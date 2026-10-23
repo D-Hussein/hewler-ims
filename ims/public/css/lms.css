@@ -46,3 +46,18 @@
 .lms-progress { position: relative; height: 22px; background: var(--surface-alt); border-radius: 999px; overflow: hidden; margin: 6px 0 10px; }
 .lms-progress-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
 .lms-progress span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+
+/* ---------- Student learning ---------- */
+.lms-progress-sm { height: 16px; margin: 8px 0 0; }
+.lms-progress-sm span { font-size: 11px; }
+.lms-lesson-link { text-decoration: none; color: inherit; transition: border-color 0.15s, background 0.15s; }
+.lms-lesson-link:hover { border-color: var(--accent); background: var(--surface); }
+.lms-lesson.is-locked { opacity: 0.75; background: var(--surface-alt); }
+.lms-state { width: 26px; text-align: center; flex-shrink: 0; }
+.lms-lock-note { margin-top: 6px; }
+.lms-lesson-title { overflow-wrap: anywhere; }
+.lms-lesson-desc { margin: 12px 0; line-height: 1.8; }
+.lms-lesson-actions { margin: 16px 0 10px; }
+.lms-lesson-nav { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+.lms-lesson-nav .btn { max-width: 100%; white-space: normal; text-align: start; }
+.lms-video-pending { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }

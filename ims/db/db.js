@@ -427,6 +427,21 @@ function initDb() {
   `);
   ensureColumn("lessons", "video_asset_id", "INTEGER REFERENCES video_assets(id)");
 
+  // --- LMS phase 5/6: per-student lesson progress. One row per (student, lesson), so a
+  // lesson can never be counted twice. Written only by the server from the logged-in
+  // identity. Never deleted by any content edit (lessons are archived, not deleted). ---
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lesson_progress (
+      student_id INTEGER NOT NULL REFERENCES students(id),
+      lesson_id INTEGER NOT NULL REFERENCES lessons(id),
+      started_at TEXT,
+      completed_at TEXT,
+      last_activity_at TEXT,
+      PRIMARY KEY (student_id, lesson_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_lesson_progress_lesson ON lesson_progress(lesson_id);
+  `);
+
   // NOTE: attendance records outside a student's enrollment window are NO LONGER
   // deleted automatically at startup. That cleanup used to run unconditionally on
   // every boot, which meant a perfectly normal correction to an enrollment date could

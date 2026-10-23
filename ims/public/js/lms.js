@@ -151,6 +151,7 @@ async function renderCurriculumEditor(main, courseId) {
                 <button class="icon-btn les-up" data-module="${m.id}" data-id="${l.id}" ${li <= 0 ? "disabled" : ""} title="تحريك لأعلى" aria-label="تحريك لأعلى">▲</button>
                 <button class="icon-btn les-down" data-module="${m.id}" data-id="${l.id}" ${li === activeLessons.length - 1 ? "disabled" : ""} title="تحريك لأسفل" aria-label="تحريك لأسفل">▼</button>
                 <button class="icon-btn les-edit" data-id="${l.id}" title="تعديل" aria-label="تعديل">✎</button>
+                ${l.release_mode === "manual" ? `<button class="icon-btn les-unlock" data-id="${l.id}" data-unlocked="${l.manually_unlocked ? 1 : 0}" title="${l.manually_unlocked ? "إقفال الدرس" : "فتح الدرس للطلاب الآن"}" aria-label="${l.manually_unlocked ? "إقفال الدرس" : "فتح الدرس"}">${l.manually_unlocked ? "🔓" : "🔒"}</button>` : ""}
                 <button class="icon-btn les-video" data-id="${l.id}" title="الفيديو" aria-label="الفيديو">🎬</button>
                 <button class="icon-btn les-files" data-id="${l.id}" title="المرفقات" aria-label="المرفقات">📎</button>
                 <button class="icon-btn les-archive" data-id="${l.id}" title="أرشفة" aria-label="أرشفة">🗄</button>`}
@@ -203,6 +204,10 @@ async function renderCurriculumEditor(main, courseId) {
     on(".les-edit", (b) => openLessonForm(findLesson(b.dataset.id), null, activeModules, draw));
     on(".les-files", (b) => openAttachmentsModal(findLesson(b.dataset.id), draw));
     on(".les-video", (b) => openVideoModal(findLesson(b.dataset.id), draw));
+    on(".les-unlock", async (b) => {
+      await api(`/curriculum/lessons/${b.dataset.id}`, { method: "PUT", body: JSON.stringify({ manuallyUnlocked: b.dataset.unlocked !== "1" }) });
+      draw();
+    });
     on(".les-archive", (b) => confirmDialog("أرشفة هذا الدرس؟", "يختفي الدرس عن الطلاب مع الاحتفاظ بسجلات تقدمهم ونقاشاته. يمكن استعادته لاحقًا.", async () => { await post(`/curriculum/lessons/${b.dataset.id}/archive`); draw(); }, { confirmLabel: "أرشفة" }));
     on(".les-restore", async (b) => { await post(`/curriculum/lessons/${b.dataset.id}/restore`); draw(); });
   }
@@ -557,4 +562,97 @@ async function tusUpload(ticket, file, onProgress) {
     }
   }
   try { localStorage.removeItem(memoKey); } catch (e) { /* ignore */ }
+}
+
+/* ============================== STUDENT: LEARNING ============================== */
+function progressBarHTML(percent) {
+  return `<div class="lms-progress lms-progress-sm" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100">
+    <div class="lms-progress-bar" style="width:${Number(percent) || 0}%"></div><span class="small mono">${Number(percent) || 0}%</span></div>`;
+}
+function lockText(lock) {
+  if (!lock) return "";
+  return esc(lock.reason) + (lock.unlockAt ? " — " + esc(fmtDateTime(lock.unlockAt)) : "");
+}
+
+async function renderStudentLearning(main) {
+  const courses = await api("/learn/courses");
+  main.innerHTML = `
+    <div class="section-header"><div><div class="eyebrow">التعلم الإلكتروني</div><h2>دروسي</h2></div></div>
+    ${courses.length === 0 ? emptyState("لا يوجد محتوى إلكتروني متاح لك حاليًا", "يظهر هنا محتوى الكورسات المسجل فيها بعد أن ينشره المعهد.") : `
+    <div class="course-grid">${courses.map((c) => `
+      <a class="card course-card lms-course-link" href="#/learn/${c.id}">
+        ${deliveryBadge(c.delivery_mode)}
+        <h3>${esc(c.name)}</h3>
+        <div class="muted small">${c.completedLessons} من ${c.totalLessons} درس مكتمل</div>
+        ${progressBarHTML(c.percent)}
+      </a>`).join("")}</div>`}`;
+}
+
+async function renderStudentCourse(main, courseId) {
+  const c = await api(`/learn/courses/${courseId}`);
+  main.innerHTML = `
+    <a href="#/learn" class="back-link">→ دروسي</a>
+    <div class="section-header"><div><div class="eyebrow">${deliveryBadge(c.delivery_mode)}</div><h2>${esc(c.name)}</h2>
+      ${c.description ? `<div class="muted small">${esc(c.description)}</div>` : ""}</div></div>
+    <div class="card" style="margin-bottom:16px"><div class="card-header-row"><span class="strong">تقدمك في الكورس</span><span class="muted small">${c.completedLessons} / ${c.totalLessons}</span></div>${progressBarHTML(c.percent)}</div>
+    ${c.modules.length === 0 ? emptyState("لا توجد دروس منشورة بعد") : c.modules.map((m, mi) => `
+      <div class="card lms-module">
+        <h3>${String(mi + 1).padStart(2, "0")} · ${esc(m.title)} ${m.locked ? '<span class="badge badge-muted fee-type-badge">🔒 مقفلة</span>' : ""}</h3>
+        ${m.description ? `<div class="muted small">${esc(m.description)}</div>` : ""}
+        ${m.locked ? `<div class="muted small lms-lock-note">${lockText(m.lock)}</div>` : ""}
+        <div class="lms-lessons">${m.lessons.map((l) => l.state === "open" ? `
+          <a class="lms-lesson lms-lesson-link" href="#/lesson/${l.id}">
+            <span class="lms-state">${l.completed ? "✅" : "▶"}</span>
+            <div class="lms-lesson-main"><div class="strong">${esc(l.title)}</div>
+              <div class="muted small">${l.completed ? "مكتمل" : "متاح"}${l.durationMinutes ? " · " + l.durationMinutes + " دقيقة" : ""}</div></div>
+          </a>` : `
+          <div class="lms-lesson is-locked" aria-disabled="true">
+            <span class="lms-state">🔒</span>
+            <div class="lms-lesson-main"><div class="strong">${esc(l.title)}</div><div class="muted small">${lockText(l.lock)}</div></div>
+          </div>`).join("")}</div>
+      </div>`).join("")}`;
+}
+
+async function renderStudentLesson(main, lessonId) {
+  let l;
+  try {
+    l = await api(`/learn/lessons/${lessonId}`);
+  } catch (e) {
+    if (e.isAuth) throw e;
+    const lock = e.body && e.body.lock;
+    main.innerHTML = `<a href="#/learn" class="back-link">→ دروسي</a>
+      ${emptyState(lock ? "🔒 هذا الدرس مقفل حاليًا" : "الدرس غير متاح", lock ? (lock.reason + (lock.unlockAt ? " — " + fmtDateTime(lock.unlockAt) : "")) : e.message)}`;
+    return;
+  }
+  const navBtn = (x, label) => x ? (x.state === "open"
+    ? `<a class="btn btn-outline btn-sm" href="#/lesson/${x.id}">${label}: ${esc(x.title)}</a>`
+    : `<span class="btn btn-ghost btn-sm" aria-disabled="true">🔒 ${label}: ${esc(x.title)}</span>`) : "";
+  let videoHtml = "";
+  if (l.video && l.video.status === "ready") videoHtml = videoEmbedHTML(l.video);
+  else if (l.video) videoHtml = '<div class="lms-video-frame lms-video-pending"><span>الفيديو قيد التجهيز — عُد لاحقًا</span></div>';
+  main.innerHTML = `
+    <a href="#/learn/${l.course.id}" class="back-link">→ ${esc(l.course.name)}</a>
+    <div class="eyebrow">${esc(l.module.title)}</div>
+    <h2 class="lms-lesson-title">${esc(l.title)} ${l.completed ? '<span class="badge badge-success fee-type-badge">✓ مكتمل</span>' : ""}</h2>
+    ${videoHtml}
+    ${l.video && l.video.status === "ready" ? '<div class="field-hint" id="video-hint">إذا لم يعمل الفيديو، حدّث الصفحة — روابط التشغيل المحمية تنتهي صلاحيتها بعد مدة قصيرة.</div>' : ""}
+    ${l.description ? `<div class="card lms-lesson-desc">${esc(l.description).replace(/\n/g, "<br>")}</div>` : ""}
+    ${l.attachments.length ? `<div class="card"><h3>المرفقات</h3><div class="lms-attach-list">${l.attachments.map((a) => `
+      <div class="teacher-roster-row"><span>${a.kind === "link" ? "🔗" : "📄"} ${esc(a.title)} ${a.kind === "file" ? `<span class="muted small mono">${fmtBytes(a.sizeBytes)}</span>` : ""}</span>
+      ${a.kind === "file" ? `<button class="btn btn-sm btn-outline att-dl" data-id="${a.id}" data-name="${esc(a.originalName || a.title)}">تنزيل</button>`
+        : `<a class="btn btn-sm btn-outline" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">فتح</a>`}</div>`).join("")}</div></div>` : ""}
+    <div class="lms-lesson-actions">
+      ${l.completed ? '<span class="badge badge-success">✓ أكملت هذا الدرس</span>' : '<button class="btn btn-primary" id="complete-btn">✓ أنهيت هذا الدرس</button>'}
+    </div>
+    <div class="lms-lesson-nav">${navBtn(l.previous, "السابق")}${navBtn(l.next, "التالي")}</div>
+    <div id="lesson-extra"></div>`;
+  main.querySelectorAll(".att-dl").forEach((b) => b.addEventListener("click", async () => {
+    try { await downloadAuthed(`/learn/attachments/${b.dataset.id}/download`, b.dataset.name); } catch (e) { alert(e.message); }
+  }));
+  const done = document.getElementById("complete-btn");
+  if (done) done.addEventListener("click", async () => {
+    done.disabled = true;
+    try { await api(`/learn/lessons/${l.id}/complete`, { method: "POST" }); renderStudentLesson(main, l.id); }
+    catch (e) { done.disabled = false; alert(e.message); }
+  });
 }

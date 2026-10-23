@@ -28,6 +28,7 @@ const NAV_TEACHER = [
 
 const NAV_STUDENT = [
   { key: "student-home", label: "ملفي", icon: "🧑‍🎓" },
+  { key: "learn", label: "دروسي", icon: "📘" },
   { key: "student-fees", label: "الرسوم والمدفوعات", icon: "💳" },
   { key: "student-schedule", label: "الجدول الدراسي", icon: "🗓️" },
 ];
@@ -195,6 +196,9 @@ async function route() {
       else await renderTeacherHome(main);
     } else if (CURRENT_USER.role === "student") {
       if (view === "student-schedule") await renderStudentSchedule(main);
+      else if (view === "learn" && parts[1]) await renderStudentCourse(main, parts[1]);
+      else if (view === "learn") await renderStudentLearning(main);
+      else if (view === "lesson" && parts[1]) { renderNav("learn"); await renderStudentLesson(main, parts[1]); }
       else if (view === "student-fees") await renderStudentFees(main);
       else await renderStudentHome(main);
     } else if (view === "dashboard") await renderDashboard(main);
