@@ -13,6 +13,7 @@ const access = require("../utils/lmsAccess");
 const { parseModule, parseLesson, text, webUrl, LIMITS } = require("../utils/lmsValidate");
 const attachments = require("../utils/attachments");
 const curriculumImport = require("../utils/curriculumImport");
+const video = require("../utils/video");
 
 const router = express.Router();
 
@@ -45,6 +46,14 @@ function attachmentView(a) {
   };
 }
 
+function videoView(a) {
+  if (!a) return null;
+  return {
+    id: a.id, provider: a.provider, externalId: a.external_id, status: a.status, title: a.title,
+    durationSeconds: a.duration_seconds, error: a.error, attempts: a.attempts, updatedAt: a.updated_at,
+  };
+}
+
 function curriculumOf(courseId, includeArchived) {
   const arch = includeArchived ? "" : "AND archived_at IS NULL";
   const modules = db
@@ -52,9 +61,14 @@ function curriculumOf(courseId, includeArchived) {
     .all(courseId);
   const lessonStmt = db.prepare(`SELECT * FROM lessons WHERE module_id = ? ${arch} ORDER BY archived_at IS NOT NULL, position, id`);
   const attStmt = db.prepare(`SELECT * FROM lesson_attachments WHERE lesson_id = ? ${arch} ORDER BY id`);
+  const videoStmt = db.prepare("SELECT * FROM video_assets WHERE id = ?");
   return modules.map((m) => ({
     ...m,
-    lessons: lessonStmt.all(m.id).map((l) => ({ ...l, attachments: attStmt.all(l.id).map(attachmentView) })),
+    lessons: lessonStmt.all(m.id).map((l) => ({
+      ...l,
+      attachments: attStmt.all(l.id).map(attachmentView),
+      video: l.video_asset_id ? videoView(videoStmt.get(l.video_asset_id)) : null,
+    })),
   }));
 }
 
@@ -281,6 +295,153 @@ function importHandler(dryRun) {
 }
 router.post("/courses/:courseId/import/preview", importHandler(true));
 router.post("/courses/:courseId/import/commit", importHandler(false));
+
+// ---------- video ----------
+//
+// Flows:
+//  link   — PUT /lessons/:id/video { provider, reference } attaches an existing video
+//           (YouTube/Vimeo link, or a Bunny GUID).
+//  upload — POST /lessons/:id/video/upload creates a Bunny video and returns a signed,
+//           expiring TUS upload the browser sends DIRECTLY to Bunny; then
+//           POST /videos/:id/refresh reads the processing status back. A failed upload is
+//           retried with POST /videos/:id/retry (new provider object, attempts + 1).
+// A student only ever sees a video whose status is "ready" (Phase 5 enforces this).
+
+function loadManagedAsset(req, res) {
+  const a = db.prepare("SELECT * FROM video_assets WHERE id = ?").get(req.params.id);
+  if (!a || !access.canManageCourse(req.user, a.course_id)) { res.status(404).json({ error: "الفيديو غير موجود" }); return null; }
+  return a;
+}
+function setAsset(id, fields) {
+  const keys = Object.keys(fields);
+  db.prepare(`UPDATE video_assets SET ${keys.map((k) => k + " = ?").join(", ")}, updated_at = ? WHERE id = ?`)
+    .run(...keys.map((k) => fields[k]), nowInstant(), id);
+}
+function providerFailure(res, e, next) {
+  if (e && e.isProviderError) return res.status(502).json({ error: e.message, retryable: e.retryable });
+  next(e);
+}
+
+router.get("/video-providers", (req, res) => {
+  res.json(video.describeProviders());
+});
+
+router.put("/lessons/:id/video", async (req, res, next) => {
+  const courseId = loadManaged(req, res, "lesson", req.params.id);
+  if (!courseId) return;
+  const b = req.body || {};
+  const provider = video.get(b.provider);
+  if (!provider) return res.status(400).json({ error: "مزود الفيديو غير معروف" });
+  if (!provider.configured()) return res.status(400).json({ error: "مزود الفيديو غير مُعدّ على الخادم" });
+  const ref = provider.parseReference(b.reference);
+  if (!ref.ok) return res.status(400).json({ error: ref.error });
+  const lesson = db.prepare("SELECT * FROM lessons WHERE id = ?").get(req.params.id);
+  try {
+    // YouTube/Vimeo links cannot be verified without their APIs; they are marked ready
+    // and play (or show the provider's own error) in the embed. Bunny is checked.
+    let status = "ready";
+    let durationSeconds = null;
+    if (provider.fetchStatus) ({ status, durationSeconds } = await provider.fetchStatus(ref.externalId));
+    const info = db
+      .prepare("INSERT INTO video_assets (course_id, provider, external_id, status, title, duration_seconds, created_by) VALUES (?,?,?,?,?,?,?)")
+      .run(courseId, provider.id, ref.externalId, status, lesson.title, durationSeconds, req.user.id);
+    db.prepare("UPDATE lessons SET video_asset_id = ?, updated_at = ? WHERE id = ?").run(info.lastInsertRowid, nowInstant(), lesson.id);
+    res.json({ id: info.lastInsertRowid, status });
+  } catch (e) { providerFailure(res, e, next); }
+});
+
+router.delete("/lessons/:id/video", (req, res) => {
+  if (!loadManaged(req, res, "lesson", req.params.id)) return;
+  db.prepare("UPDATE lessons SET video_asset_id = NULL, updated_at = ? WHERE id = ?").run(nowInstant(), req.params.id);
+  res.json({ ok: true });
+});
+
+router.post("/lessons/:id/video/upload", async (req, res, next) => {
+  const courseId = loadManaged(req, res, "lesson", req.params.id);
+  if (!courseId) return;
+  const provider = video.get("bunny");
+  if (!provider.configured()) {
+    return res.status(400).json({ error: "الرفع المباشر يتطلب إعداد Bunny Stream على الخادم (راجع docs/LMS_SETUP.md). يمكنك ربط فيديو YouTube بدلًا من ذلك." });
+  }
+  const lesson = db.prepare("SELECT * FROM lessons WHERE id = ?").get(req.params.id);
+  const current = lesson.video_asset_id ? db.prepare("SELECT * FROM video_assets WHERE id = ?").get(lesson.video_asset_id) : null;
+  // A double click or a page reload while an upload is in progress must not create a
+  // second provider video: re-sign the unfinished one so the browser can resume it.
+  if (current && current.provider === "bunny" && current.external_id && ["pending", "uploading"].includes(current.status) && !(req.body || {}).restart) {
+    return res.json({ id: current.id, status: current.status, resumed: true, upload: provider.signUpload(current.external_id) });
+  }
+  const info = db
+    .prepare("INSERT INTO video_assets (course_id, provider, status, title, created_by) VALUES (?, 'bunny', 'pending', ?, ?)")
+    .run(courseId, lesson.title, req.user.id);
+  const assetId = info.lastInsertRowid;
+  db.prepare("UPDATE lessons SET video_asset_id = ?, updated_at = ? WHERE id = ?").run(assetId, nowInstant(), lesson.id);
+  try {
+    const externalId = await provider.createVideo(lesson.title);
+    setAsset(assetId, { external_id: externalId });
+    res.json({ id: assetId, status: "pending", upload: provider.signUpload(externalId) });
+  } catch (e) {
+    if (e && e.isProviderError) setAsset(assetId, { status: "failed", error: e.message });
+    providerFailure(res, e, next);
+  }
+});
+
+router.post("/videos/:id/uploading", (req, res) => {
+  const a = loadManagedAsset(req, res);
+  if (!a) return;
+  if (!["pending", "uploading", "failed"].includes(a.status)) return res.status(400).json({ error: "حالة الفيديو لا تسمح بذلك" });
+  setAsset(a.id, { status: "uploading", error: null });
+  res.json({ ok: true });
+});
+
+// The browser reports an upload it could not finish (network loss, cancelled tab…).
+router.post("/videos/:id/failed", (req, res) => {
+  const a = loadManagedAsset(req, res);
+  if (!a) return;
+  if (a.status === "ready") return res.status(400).json({ error: "الفيديو جاهز بالفعل" });
+  const reason = String((req.body || {}).reason || "فشل الرفع").slice(0, 300);
+  setAsset(a.id, { status: "failed", error: reason });
+  res.json({ ok: true });
+});
+
+router.post("/videos/:id/refresh", async (req, res, next) => {
+  const a = loadManagedAsset(req, res);
+  if (!a) return;
+  const provider = video.get(a.provider);
+  if (!provider || !provider.fetchStatus || !a.external_id) return res.json(videoView(a));
+  try {
+    const st = await provider.fetchStatus(a.external_id);
+    setAsset(a.id, { status: st.status, duration_seconds: st.durationSeconds, error: st.status === "failed" ? "فشلت معالجة الفيديو لدى المزود" : null });
+    res.json(videoView(db.prepare("SELECT * FROM video_assets WHERE id = ?").get(a.id)));
+  } catch (e) { providerFailure(res, e, next); }
+});
+
+router.post("/videos/:id/retry", async (req, res, next) => {
+  const a = loadManagedAsset(req, res);
+  if (!a) return;
+  if (a.provider !== "bunny") return res.status(400).json({ error: "إعادة المحاولة متاحة للفيديوهات المرفوعة فقط" });
+  if (a.status === "ready") return res.status(400).json({ error: "الفيديو جاهز بالفعل" });
+  const provider = video.get("bunny");
+  if (!provider.configured()) return res.status(400).json({ error: "مزود الفيديو غير مُعدّ على الخادم" });
+  try {
+    const externalId = await provider.createVideo(a.title);
+    setAsset(a.id, { external_id: externalId, status: "pending", error: null, attempts: a.attempts + 1 });
+    res.json({ id: a.id, status: "pending", attempts: a.attempts + 1, upload: provider.signUpload(externalId) });
+  } catch (e) {
+    if (e && e.isProviderError) setAsset(a.id, { status: "failed", error: e.message, attempts: a.attempts + 1 });
+    providerFailure(res, e, next);
+  }
+});
+
+// Preview for the people editing the course (students get playback through the
+// access-checked learner API instead).
+router.get("/lessons/:id/video/playback", (req, res) => {
+  if (!loadManaged(req, res, "lesson", req.params.id)) return;
+  const lesson = db.prepare("SELECT video_asset_id FROM lessons WHERE id = ?").get(req.params.id);
+  const a = lesson.video_asset_id ? db.prepare("SELECT * FROM video_assets WHERE id = ?").get(lesson.video_asset_id) : null;
+  if (!a) return res.status(404).json({ error: "لا يوجد فيديو لهذا الدرس" });
+  if (a.status !== "ready") return res.status(409).json({ error: "الفيديو غير جاهز بعد", status: a.status });
+  res.json(video.get(a.provider).playback(a));
+});
 
 // ---------- attachments ----------
 

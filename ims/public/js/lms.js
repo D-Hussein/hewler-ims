@@ -144,13 +144,14 @@ async function renderCurriculumEditor(main, courseId) {
               <span class="lms-pos mono">${l.archived_at ? "—" : String(l.position).padStart(2, "0")}</span>
               <div class="lms-lesson-main">
                 <div class="strong">${esc(l.title)} ${l.archived_at ? '<span class="badge badge-danger fee-type-badge">مؤرشف</span>' : contentStatusBadge(l.status)}</div>
-                <div class="muted small">${esc(RELEASE_MODE_LABELS[l.release_mode] || l.release_mode)}${l.release_mode === "scheduled" ? " · " + esc(fmtDateTime(l.available_at)) : ""}${l.release_mode === "manual" ? (l.manually_unlocked ? " · مفتوح" : " · مقفل") : ""}${l.duration_minutes ? " · " + l.duration_minutes + " د" : ""}${l.attachments.length ? " · 📎 " + l.attachments.length : ""}</div>
+                <div class="muted small">${esc(RELEASE_MODE_LABELS[l.release_mode] || l.release_mode)}${l.release_mode === "scheduled" ? " · " + esc(fmtDateTime(l.available_at)) : ""}${l.release_mode === "manual" ? (l.manually_unlocked ? " · مفتوح" : " · مقفل") : ""}${l.duration_minutes ? " · " + l.duration_minutes + " د" : ""}${l.attachments.length ? " · 📎 " + l.attachments.length : ""}${l.video ? " · " + videoStatusLabel(l.video) : ""}</div>
               </div>
               <div class="lms-row-actions">
                 ${l.archived_at ? `<button class="btn btn-sm btn-outline les-restore" data-id="${l.id}">استعادة</button>` : `
                 <button class="icon-btn les-up" data-module="${m.id}" data-id="${l.id}" ${li <= 0 ? "disabled" : ""} title="تحريك لأعلى" aria-label="تحريك لأعلى">▲</button>
                 <button class="icon-btn les-down" data-module="${m.id}" data-id="${l.id}" ${li === activeLessons.length - 1 ? "disabled" : ""} title="تحريك لأسفل" aria-label="تحريك لأسفل">▼</button>
                 <button class="icon-btn les-edit" data-id="${l.id}" title="تعديل" aria-label="تعديل">✎</button>
+                <button class="icon-btn les-video" data-id="${l.id}" title="الفيديو" aria-label="الفيديو">🎬</button>
                 <button class="icon-btn les-files" data-id="${l.id}" title="المرفقات" aria-label="المرفقات">📎</button>
                 <button class="icon-btn les-archive" data-id="${l.id}" title="أرشفة" aria-label="أرشفة">🗄</button>`}
               </div>
@@ -201,6 +202,7 @@ async function renderCurriculumEditor(main, courseId) {
     on(".les-down", (b) => moveLesson(b.dataset.module, b.dataset.id, 1));
     on(".les-edit", (b) => openLessonForm(findLesson(b.dataset.id), null, activeModules, draw));
     on(".les-files", (b) => openAttachmentsModal(findLesson(b.dataset.id), draw));
+    on(".les-video", (b) => openVideoModal(findLesson(b.dataset.id), draw));
     on(".les-archive", (b) => confirmDialog("أرشفة هذا الدرس؟", "يختفي الدرس عن الطلاب مع الاحتفاظ بسجلات تقدمهم ونقاشاته. يمكن استعادته لاحقًا.", async () => { await post(`/curriculum/lessons/${b.dataset.id}/archive`); draw(); }, { confirmLabel: "أرشفة" }));
     on(".les-restore", async (b) => { await post(`/curriculum/lessons/${b.dataset.id}/restore`); draw(); });
   }
@@ -335,10 +337,10 @@ function openAttachmentsModal(lesson, onChanged) {
 
 /* ---------- Curriculum import ---------- */
 const IMPORT_TEMPLATE_CSV = [
-  "module_key,module_title,module_description,lesson_key,lesson_title,lesson_description,duration_minutes,release_mode,available_at,tags,link_title,link_url",
-  "m1,الوحدة الأولى,مقدمة الكورس,l1,مرحبًا بك,نظرة عامة,10,immediate,,مقدمة,,",
-  "m1,الوحدة الأولى,,l2,الدرس الثاني,,20,after_previous,,,مرجع,https://example.com",
-  "m2,الوحدة الثانية,,l1,درس مجدول,,25,scheduled,2030-01-15T18:00:00+03:00,,,",
+  "module_key,module_title,module_description,lesson_key,lesson_title,lesson_description,duration_minutes,release_mode,available_at,tags,link_title,link_url,video_url",
+  "m1,الوحدة الأولى,مقدمة الكورس,l1,مرحبًا بك,نظرة عامة,10,immediate,,مقدمة,,,",
+  "m1,الوحدة الأولى,,l2,الدرس الثاني,,20,after_previous,,,مرجع,https://example.com,",
+  "m2,الوحدة الثانية,,l1,درس مجدول,,25,scheduled,2030-01-15T18:00:00+03:00,,,,",
 ].join("\r\n");
 
 function openImportModal(courseId, onDone) {
@@ -388,7 +390,7 @@ function openImportModal(courseId, onDone) {
       <div class="fee-banner ${done ? "fee-banner-success" : "fee-banner-warning"}" style="margin:8px 0">
         <div class="fee-banner-msg">${done ? "✓ تم الاستيراد" : "معاينة — لم يُكتب شيء بعد"}</div>
         <div class="fee-banner-total">الوحدات: ${r.modules.created} جديدة · ${r.modules.updated} تحديث · ${r.modules.skipped} تجاوز —
-          الدروس: ${r.lessons.created} جديد · ${r.lessons.updated} تحديث · ${r.lessons.skipped} تجاوز — الروابط: ${r.links.created} جديد</div>
+          الدروس: ${r.lessons.created} جديد · ${r.lessons.updated} تحديث · ${r.lessons.skipped} تجاوز — الروابط: ${r.links.created} جديد${r.videos ? ` — الفيديو: ${r.videos.linked} مربوط` : ""}</div>
       </div>
       <div class="lms-import-items">${r.items.map((it) => `
         <div class="teacher-roster-row"><span>${it.type === "module" ? "📁" : "📄"} ${esc(it.title)} <span class="muted small mono">${esc(it.key)}</span></span>
@@ -417,4 +419,142 @@ function openImportModal(courseId, onDone) {
     document.getElementById("cancel-btn").textContent = "إغلاق";
     document.getElementById("cancel-btn").addEventListener("click", onDone);
   }));
+}
+
+/* ---------- Lesson video ---------- */
+const VIDEO_STATUS_LABELS = { pending: "⏳ بانتظار الرفع", uploading: "⬆ قيد الرفع", processing: "⚙ قيد المعالجة", ready: "🎬 جاهز", failed: "⚠ فشل" };
+function videoStatusLabel(v) { return VIDEO_STATUS_LABELS[v.status] || v.status; }
+const PROVIDER_LABELS = { youtube: "YouTube", vimeo: "Vimeo", bunny: "Bunny Stream" };
+
+// The embed is a sandboxed third-party player; allow only what a video player needs.
+function videoEmbedHTML(p) {
+  return `<div class="lms-video-frame"><iframe src="${esc(p.url)}" title="مشغل الفيديو" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
+    allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen
+    sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"></iframe></div>`;
+}
+
+async function openVideoModal(lesson, onChanged) {
+  const providers = await api("/curriculum/video-providers");
+  const bunny = providers.find((p) => p.id === "bunny");
+  const v = lesson.video;
+  let preview = "";
+  if (v && v.status === "ready") {
+    try { preview = videoEmbedHTML(await api(`/curriculum/lessons/${lesson.id}/video/playback`)); } catch (e) { preview = `<div class="error-text">${esc(e.message)}</div>`; }
+  }
+  openModal(`فيديو الدرس · ${lesson.title}`, `
+    ${v ? `
+      <div class="mini-row">
+        <div class="card-header-row" style="margin-bottom:4px"><span class="strong">${esc(PROVIDER_LABELS[v.provider] || v.provider)}</span><span class="badge ${v.status === "ready" ? "badge-success" : v.status === "failed" ? "badge-danger" : "badge-warning"}">${videoStatusLabel(v)}</span></div>
+        ${v.error ? `<div class="error-text small">${esc(v.error)}</div>` : ""}
+        ${v.attempts > 1 ? `<div class="muted small">عدد المحاولات: ${v.attempts}</div>` : ""}
+        ${v.provider !== "bunny" ? '<div class="field-hint">⚠ رابط YouTube/Vimeo غير محمي: من يملك الرابط يستطيع مشاهدته ومشاركته. المنصة تخفيه عن غير المسجلين فقط.</div>' : ""}
+        <div class="actions" style="margin-top:8px">
+          ${v.provider === "bunny" && v.status !== "ready" ? '<button class="btn btn-sm btn-outline" id="v-refresh">↻ تحديث الحالة</button>' : ""}
+          ${v.provider === "bunny" && v.status === "failed" ? '<button class="btn btn-sm btn-primary" id="v-retry">إعادة المحاولة</button>' : ""}
+          <button class="btn btn-sm btn-danger" id="v-remove">إزالة الفيديو من الدرس</button>
+        </div>
+      </div>${preview}` : '<div class="muted small" style="margin-bottom:10px">لا يوجد فيديو لهذا الدرس بعد.</div>'}
+    <div class="section-title">ربط فيديو موجود</div>
+    <div class="form-grid-2">
+      <div class="field"><label>المزود</label><select id="v-provider">
+        <option value="youtube">YouTube (غير مدرج)</option><option value="vimeo">Vimeo</option>
+        ${bunny.configured ? '<option value="bunny">Bunny Stream (معرّف GUID)</option>' : ""}</select></div>
+      <div class="field"><label>الرابط أو المعرّف</label><input id="v-ref" dir="ltr" placeholder="https://youtu.be/…" /></div>
+    </div>
+    <button class="btn btn-outline" id="v-link">ربط الفيديو</button>
+    <div class="section-title">رفع فيديو مباشرة إلى خدمة الفيديو</div>
+    ${bunny.configured ? `
+      <div class="field"><label>ملف الفيديو</label><input type="file" id="v-file" accept="video/*" /></div>
+      <div class="lms-progress hidden" id="v-progress"><div class="lms-progress-bar" id="v-progress-bar"></div><span class="small mono" id="v-progress-text"></span></div>
+      <button class="btn btn-primary" id="v-upload">⬆ رفع</button>
+      <div class="field-hint">يُرفع الملف من جهازك مباشرة إلى Bunny Stream ولا يمر بخادم المعهد. ${bunny.protected ? "روابط التشغيل موقّعة وتنتهي صلاحيتها." : "⚠ حماية الروابط الموقّعة غير مفعّلة على الخادم."}</div>`
+      : '<div class="muted small">الرفع المباشر غير مُعدّ على الخادم (يتطلب Bunny Stream — راجع docs/LMS_SETUP.md). ارفع الفيديو على YouTube كفيديو غير مدرج ثم اربطه أعلاه.</div>'}
+    <div id="form-error" class="error-text hidden"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إغلاق</button></div>`, 640);
+
+  const done = async () => { closeModal(); await onChanged(); };
+  const guard = (btn, fn) => async () => { btn.disabled = true; try { await fn(); } catch (e) { btn.disabled = false; showFormError(e.message); } };
+  document.getElementById("cancel-btn").addEventListener("click", closeModal);
+  const byId = (id) => document.getElementById(id);
+  if (byId("v-refresh")) byId("v-refresh").addEventListener("click", guard(byId("v-refresh"), async () => { await api(`/curriculum/videos/${v.id}/refresh`, { method: "POST" }); done(); }));
+  if (byId("v-remove")) byId("v-remove").addEventListener("click", guard(byId("v-remove"), async () => { await api(`/curriculum/lessons/${lesson.id}/video`, { method: "DELETE" }); done(); }));
+  byId("v-link").addEventListener("click", guard(byId("v-link"), async () => {
+    await api(`/curriculum/lessons/${lesson.id}/video`, { method: "PUT", body: JSON.stringify({ provider: val("v-provider"), reference: val("v-ref") }) });
+    done();
+  }));
+  async function runUpload(ticket, file, btn) {
+    const bar = byId("v-progress-bar"); const text = byId("v-progress-text");
+    byId("v-progress").classList.remove("hidden");
+    await api(`/curriculum/videos/${ticket.id}/uploading`, { method: "POST" });
+    try {
+      await tusUpload(ticket, file, (sent) => {
+        const pct = Math.floor((sent / file.size) * 100);
+        bar.style.width = pct + "%"; text.textContent = pct + "%";
+      });
+    } catch (e) {
+      await api(`/curriculum/videos/${ticket.id}/failed`, { method: "POST", body: JSON.stringify({ reason: e.message }) }).catch(() => {});
+      throw e;
+    }
+    text.textContent = "اكتمل الرفع — جارٍ التحقق من المعالجة…";
+    await api(`/curriculum/videos/${ticket.id}/refresh`, { method: "POST" }).catch(() => {});
+    done();
+  }
+  if (byId("v-upload")) byId("v-upload").addEventListener("click", guard(byId("v-upload"), async () => {
+    const file = byId("v-file").files[0];
+    if (!file) throw new Error("اختر ملف فيديو أولًا");
+    if (!/^video\//.test(file.type || "")) throw new Error("الملف المختار ليس فيديو");
+    const ticket = await api(`/curriculum/lessons/${lesson.id}/video/upload`, { method: "POST", body: JSON.stringify({}) });
+    await runUpload(ticket, file, byId("v-upload"));
+  }));
+  if (byId("v-retry")) byId("v-retry").addEventListener("click", guard(byId("v-retry"), async () => {
+    const file = byId("v-file") && byId("v-file").files[0];
+    if (!file) throw new Error("اختر ملف الفيديو من جديد ثم اضغط إعادة المحاولة");
+    const ticket = await api(`/curriculum/videos/${v.id}/retry`, { method: "POST" });
+    await runUpload(ticket, file, byId("v-retry"));
+  }));
+}
+
+// Minimal resumable upload (tus 1.0 "creation" + "core"): creates the upload, then sends
+// the file in chunks. After a dropped connection it asks the server for the current
+// offset (HEAD) and continues from there, up to 5 times with back-off. The upload URL is
+// remembered per video so a reload of the page can resume instead of starting over.
+async function tusUpload(ticket, file, onProgress) {
+  const CHUNK = 8 * 1024 * 1024;
+  const base = { "Tus-Resumable": "1.0.0", ...ticket.upload.headers };
+  const memoKey = `ims_tus_${ticket.upload.headers.VideoId}`;
+  const b64 = (str) => btoa(unescape(encodeURIComponent(str)));
+  let location = null;
+  try { const memo = JSON.parse(localStorage.getItem(memoKey) || "null"); if (memo && memo.size === file.size && memo.name === file.name) location = memo.location; } catch (e) { /* ignore */ }
+  if (!location) {
+    const res = await fetch(ticket.upload.endpoint, {
+      method: "POST",
+      headers: { ...base, "Upload-Length": String(file.size), "Upload-Metadata": `filetype ${b64(file.type)},title ${b64(file.name)}` },
+    });
+    if (!res.ok) throw new Error(`رفضت خدمة الفيديو بدء الرفع (${res.status})`);
+    location = new URL(res.headers.get("Location"), ticket.upload.endpoint).href;
+    try { localStorage.setItem(memoKey, JSON.stringify({ location, size: file.size, name: file.name })); } catch (e) { /* ignore */ }
+  }
+  let offset = 0;
+  const head = await fetch(location, { method: "HEAD", headers: base }).catch(() => null);
+  if (head && head.ok) offset = Number(head.headers.get("Upload-Offset")) || 0;
+  let failures = 0;
+  while (offset < file.size) {
+    try {
+      const res = await fetch(location, {
+        method: "PATCH",
+        headers: { ...base, "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream" },
+        body: file.slice(offset, offset + CHUNK),
+      });
+      if (res.status === 409 || !res.ok) throw new Error(`HTTP ${res.status}`);
+      offset = Number(res.headers.get("Upload-Offset"));
+      failures = 0;
+      onProgress(offset);
+    } catch (e) {
+      if (++failures > 5) throw new Error("انقطع رفع الفيديو بعد عدة محاولات. تحقق من الاتصال ثم أعد المحاولة.");
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** failures));
+      const h = await fetch(location, { method: "HEAD", headers: base }).catch(() => null);
+      if (h && h.ok) offset = Number(h.headers.get("Upload-Offset")) || offset;
+    }
+  }
+  try { localStorage.removeItem(memoKey); } catch (e) { /* ignore */ }
 }

@@ -405,6 +405,28 @@ function initDb() {
     CREATE INDEX IF NOT EXISTS idx_lesson_attachments_lesson ON lesson_attachments(lesson_id);
   `);
 
+  // --- LMS phase 4: external video. Only the provider's reference is stored — never the
+  // video itself. A lesson points at its current asset; replaced or failed assets stay
+  // as rows (history), they are simply no longer referenced. ---
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS video_assets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course_id INTEGER NOT NULL REFERENCES courses(id),
+      provider TEXT NOT NULL,
+      external_id TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      title TEXT,
+      duration_seconds INTEGER,
+      error TEXT,
+      attempts INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_video_assets_course ON video_assets(course_id);
+  `);
+  ensureColumn("lessons", "video_asset_id", "INTEGER REFERENCES video_assets(id)");
+
   // NOTE: attendance records outside a student's enrollment window are NO LONGER
   // deleted automatically at startup. That cleanup used to run unconditionally on
   // every boot, which meant a perfectly normal correction to an enrollment date could

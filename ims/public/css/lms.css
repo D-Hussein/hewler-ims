@@ -39,3 +39,10 @@
 /* ---------- Curriculum import ---------- */
 .lms-import-items { display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; }
 .lms-error-list { margin: 8px 0 0; padding-inline-start: 18px; font-size: 13px; color: var(--ink); max-height: 220px; overflow-y: auto; }
+
+/* ---------- Video ---------- */
+.lms-video-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; margin: 10px 0; }
+.lms-video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.lms-progress { position: relative; height: 22px; background: var(--surface-alt); border-radius: 999px; overflow: hidden; margin: 6px 0 10px; }
+.lms-progress-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+.lms-progress span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }

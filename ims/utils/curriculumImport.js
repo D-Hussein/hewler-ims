@@ -19,6 +19,7 @@ const { db } = require("../db/db");
 const { nowInstant } = require("./clock");
 const { parseCsv } = require("./csv");
 const v = require("./lmsValidate");
+const video = require("./video");
 
 const LIMITS = { maxChars: 1_000_000, maxModules: 100, maxLessons: 1000, maxLinksPerLesson: 10, maxKey: 80 };
 
@@ -26,7 +27,7 @@ const CSV_COLUMNS = [
   "module_key", "module_title", "module_description",
   "lesson_key", "lesson_title", "lesson_description",
   "duration_minutes", "release_mode", "available_at", "tags",
-  "link_title", "link_url",
+  "link_title", "link_url", "video_url",
 ];
 
 function deriveKey(prefix, title) {
@@ -74,7 +75,7 @@ function fromCsv(text, errors) {
     const lesson = {
       key: col(r, "lesson_key"), title: col(r, "lesson_title"), description: col(r, "lesson_description"),
       durationMinutes: col(r, "duration_minutes"), releaseMode: col(r, "release_mode"),
-      availableAt: col(r, "available_at"), tags: col(r, "tags"), links: [], line,
+      availableAt: col(r, "available_at"), tags: col(r, "tags"), videoUrl: col(r, "video_url"), links: [], line,
     };
     const lt = col(r, "link_title"); const lu = col(r, "link_url");
     if (lt || lu) lesson.links.push({ title: lt || lu, url: lu });
@@ -137,7 +138,17 @@ function normalise(doc, errors) {
         if (!u.ok) errors.push(`${lw}: ${u.error}`);
         if (t.ok && u.ok) links.push({ title: t.value, url: u.value });
       });
-      lessons.push({ key: lk, ...p.values, links });
+      // Only link providers can be imported (an upload needs the browser). The provider is
+      // recognised from the link itself.
+      let vid = null;
+      if (l.videoUrl) {
+        for (const id of ["youtube", "vimeo"]) {
+          const r = video.get(id).parseReference(l.videoUrl);
+          if (r.ok) { vid = { provider: id, externalId: r.externalId }; break; }
+        }
+        if (!vid) errors.push(`${lw}: رابط الفيديو غير مدعوم (YouTube أو Vimeo فقط)`);
+      }
+      lessons.push({ key: lk, ...p.values, links, video: vid });
     });
     if (title.ok && desc.ok) out.push({ key, title: title.value, description: desc.value, lessons });
   });
@@ -163,6 +174,7 @@ function run(courseId, modules, { publish, userId, dryRun }) {
     modules: { created: 0, updated: 0, skipped: 0 },
     lessons: { created: 0, updated: 0, skipped: 0 },
     links: { created: 0, skipped: 0 },
+    videos: { linked: 0, unchanged: 0 },
     items: [],
   };
   const now = nowInstant();
@@ -183,6 +195,9 @@ function run(courseId, modules, { publish, userId, dryRun }) {
     ),
     findLink: db.prepare("SELECT id FROM lesson_attachments WHERE lesson_id = ? AND kind = 'link' AND url = ? AND archived_at IS NULL"),
     insertLink: db.prepare("INSERT INTO lesson_attachments (lesson_id, kind, title, url, created_by) VALUES (?, 'link', ?, ?, ?)"),
+    currentVideo: db.prepare("SELECT a.* FROM lessons l JOIN video_assets a ON a.id = l.video_asset_id WHERE l.id = ?"),
+    insertVideo: db.prepare("INSERT INTO video_assets (course_id, provider, external_id, status, title, created_by) VALUES (?,?,?, 'ready', ?, ?)"),
+    setVideo: db.prepare("UPDATE lessons SET video_asset_id = ? WHERE id = ?"),
   };
 
   const apply = db.transaction(() => {
@@ -220,6 +235,15 @@ function run(courseId, modules, { publish, userId, dryRun }) {
           les = { id: info.lastInsertRowid };
           report.lessons.created++;
           report.items.push({ type: "lesson", key: l.key, title: l.title, action: "created" });
+        }
+        if (l.video) {
+          const cur = q.currentVideo.get(les.id);
+          if (cur && cur.provider === l.video.provider && cur.external_id === l.video.externalId) report.videos.unchanged++;
+          else {
+            const vi = q.insertVideo.run(courseId, l.video.provider, l.video.externalId, l.title, userId);
+            q.setVideo.run(vi.lastInsertRowid, les.id);
+            report.videos.linked++;
+          }
         }
         for (const ln of l.links) {
           if (q.findLink.get(les.id, ln.url)) { report.links.skipped++; continue; }

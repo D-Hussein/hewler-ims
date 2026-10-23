@@ -135,6 +135,18 @@ describe("curriculum import", () => {
     assert.deepEqual(m.lessons.map((l) => [l.status, l.release_mode]), [["published", "immediate"], ["published", "manual"]]);
   });
 
+  test("video_url column links YouTube/Vimeo videos idempotently; other links refused", async () => {
+    const csv = "module_key,module_title,lesson_key,lesson_title,video_url\nv1,فيديوهات,a,أ,https://youtu.be/dQw4w9WgXcQ\nv1,فيديوهات,b,ب,https://vimeo.com/123456789";
+    let r = await A("POST", "/curriculum/courses/1/import/commit", { format: "csv", content: csv });
+    assert.deepEqual(r.body.videos, { linked: 2, unchanged: 0 });
+    r = await A("POST", "/curriculum/courses/1/import/commit", { format: "csv", content: csv });
+    assert.deepEqual(r.body.videos, { linked: 0, unchanged: 2 });
+    const m = (await counts(1)).c.modules.find((x) => x.title === "فيديوهات");
+    assert.deepEqual(m.lessons.map((l) => [l.video.provider, l.video.externalId, l.video.status]), [["youtube", "dQw4w9WgXcQ", "ready"], ["vimeo", "123456789", "ready"]]);
+    const bad = "module_title,lesson_title,video_url\nA,b,https://evil.example/v.mp4";
+    assert.equal((await A("POST", "/curriculum/courses/1/import/preview", { format: "csv", content: bad })).status, 400);
+  });
+
   test("size and count limits", async () => {
     const huge = "module_title,lesson_title\n" + Array.from({ length: 1001 }, (_, i) => `A,L${i}`).join("\n");
     assert.equal((await A("POST", "/curriculum/courses/1/import/preview", { format: "csv", content: huge })).status, 400);

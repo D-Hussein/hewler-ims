@@ -311,7 +311,7 @@ See `docs/LMS_SETUP.md` (created in Phase 4/9). Variables: `VIDEO_PROVIDER_BUNNY
 | 1 | complete | see git log ("LMS phase 1") | 40/40 tests |
 | 2 | complete | see git log ("LMS phase 2") | 58/58 tests |
 | 3 | complete | see git log ("LMS phase 3") | 67/67 tests |
-| 4 | not started | | |
+| 4 | **partially complete — real-provider verification blocked** | see git log ("LMS phase 4") | 82/82 tests; Bunny only against a mock; YouTube unreachable from the build sandbox |
 | 5 | not started | | |
 | 6 | not started | | |
 | 7 | not started | | |
@@ -448,3 +448,59 @@ remaining issues.)
 - **Large files:** the import file is text ≤ 1 MB carried in the JSON body; attachments
   and videos are never part of the import (attachments stream to disk — Phase 2; videos
   go to the provider — Phase 4).
+
+### Phase 4 — Video providers & external storage — PARTIALLY COMPLETE (blocked on external verification)
+- **What exists:** `utils/video.js` provider layer (YouTube unlisted links, Vimeo
+  links incl. unlisted hash, Bunny Stream direct upload + signed playback). Lessons
+  point at a `video_assets` row (`provider, external_id, status, duration, error,
+  attempts`) — no video bytes are ever stored by the platform. Statuses:
+  `pending → uploading → processing → ready | failed` (`processing` added to the four
+  required states because Bunny transcodes after upload).
+- **Migrations:** new table `video_assets`; `lessons.video_asset_id` (additive).
+- **API** (`/api/curriculum`): `GET /video-providers` (configured/protected flags, no
+  secrets); `PUT /lessons/:id/video` (link); `DELETE /lessons/:id/video` (detach, asset
+  row kept); `POST /lessons/:id/video/upload` (create Bunny video + signed 24 h TUS
+  ticket; a repeat call while pending/uploading re-signs the same video → no duplicate,
+  resumable); `POST /videos/:id/uploading|failed|refresh|retry`; manager preview
+  `GET /lessons/:id/video/playback` (409 until ready). Provider errors → 502 with a
+  generic Arabic message + `retryable` flag; credentials/URLs/raw responses never
+  returned or logged; 15 s timeout on every provider call.
+- **Import:** CSV `video_url` column / JSON `videoUrl` links YouTube/Vimeo videos
+  (idempotent; other hosts refused).
+- **UI:** 🎬 per lesson in the curriculum editor: status badge, warning that YouTube/Vimeo
+  links are not protected, embedded preview (sandboxed iframe, 16:9, responsive), link
+  form, direct upload with progress bar using a built-in tus 1.0 client (8 MB chunks,
+  HEAD-based resume after a dropped connection, up to 5 retries with back-off, upload
+  URL remembered across reloads), refresh status, retry after failure, remove.
+- **Setup doc:** `docs/LMS_SETUP.md` (new) — env variable names, how to obtain them,
+  protection limits. `.env.example` lists the variables (no values).
+- **Tests run:** `npm test` → 82 tests, 82 pass. New `tests/lms-video.test.js` (14):
+  URL parsing for 7 YouTube shapes + 5 rejections (incl. look-alike host and
+  `javascript:`), Vimeo public/unlisted/player URLs, Bunny status mapping; provider list
+  hides secrets; YouTube link stores only the id; invalid references; upload ticket
+  signature verified independently, API key never in the response, repeat call re-signs
+  (one provider video); full lifecycle pending→uploading→processing→ready with duration;
+  signed playback URL + expiry checked against an independent SHA-256; provider 500 →
+  asset failed, safe error, retry (attempts 2); browser-reported failure + retry
+  (attempts 3); wrong API key → non-retryable, key absent from response **and server
+  log**; cross-teacher IDOR on refresh/retry/link/playback → 404; detach; unconfigured
+  Bunny explained, YouTube still works. `tests/lms-import.test.js` +1 (video_url).
+  **All Bunny tests run against `tests/mocks/bunny.js` (a mock) — they are NOT proof of
+  the real integration.**
+- **Browser check:** linked a YouTube URL through the dialog; uploaded a 20 MB file
+  through the real browser tus client to the mock Bunny server (3 chunks) → asset
+  `ready`, duration 321 (mock value); desktop + 390 px screenshots, no console errors,
+  no overflow.
+- **Blocked / not verified (acceptance criterion NOT met):**
+  1. Real upload to Bunny Stream — no credentials in this environment.
+  2. Real playback of a YouTube/Vimeo embed — the build sandbox's network policy blocks
+     youtube-nocookie.com (curl → no connection), so the embed renders an error page in
+     the headless browser. The embed URL format follows YouTube's documented
+     `/embed/<id>` form.
+  3. Expiry of a real Bunny signed URL.
+  → To close Phase 4: configure Bunny per `docs/LMS_SETUP.md`, upload one video, watch
+  it in a lesson as a student, confirm a copied URL fails after the TTL; open a lesson
+  with an unlisted YouTube video on a phone.
+- **Effect on later phases:** Phases 5–9 do not depend on a real provider: they only
+  rely on `video_assets.status` (tested) and the provider's `playback()` contract.
+  Their video-related assertions use YouTube links (format only) and the Bunny mock.
