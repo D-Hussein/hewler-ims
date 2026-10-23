@@ -108,3 +108,14 @@
 .lms-notif { width: 100%; text-align: start; font: inherit; cursor: pointer; }
 .lms-notif .lms-lesson-main { display: flex; flex-direction: column; gap: 2px; }
 .lms-notif.is-unread { border-color: var(--primary); background: var(--surface); }
+
+/* ---------- Live lessons ---------- */
+.lms-live-card { margin-bottom: 12px; }
+.lms-live-card .btn-primary { margin-top: 10px; width: 100%; min-height: 46px; }
+.lms-live-time { margin: 8px 0 2px; }
+.lms-live-strip { margin-bottom: 16px; }
+.lms-link-line { overflow-wrap: anywhere; color: var(--ink-muted); }
+.lms-att-btns { display: flex; gap: 4px; flex-shrink: 0; }
+.lms-subhead { font-family: var(--font-display); color: var(--primary-dark); margin: 20px 0 10px; }
+@media (min-width: 721px) { .lms-live-card .btn-primary { width: auto; } }
+@media (max-width: 720px) { .lms-att-btns .btn { padding: 6px 8px; } }

@@ -47,6 +47,8 @@ const ACTIONS = {
   QUIZ_GRADE: "quiz.grade",
   QUIZ_REGRADE: "quiz.regrade",
   POST_MODERATE: "lms.post_moderate",
+  LIVE_RESCHEDULE: "live.reschedule",
+  LIVE_CANCEL: "live.cancel",
 };
 
 function actorFrom(req) {

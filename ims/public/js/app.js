@@ -9,6 +9,7 @@ const NAV_ADMIN = [
   { key: "content", label: "المحتوى التعليمي", icon: "📘" },
   { key: "classes", label: "الفصول", icon: "🎓" },
   { key: "schedule", label: "الجدول الدراسي", icon: "🗓️" },
+  { key: "live-admin", label: "الدروس المباشرة", icon: "🎥" },
   { key: "attendance", label: "الحضور", icon: "📅" },
   { key: "payments", label: "المدفوعات", icon: "💳" },
   { key: "teacher-payments", label: "رواتب المعلمين", icon: "🧾" },
@@ -21,6 +22,7 @@ const NAV_ADMIN = [
 const NAV_TEACHER = [
   { key: "teacher-home", label: "فصولي", icon: "🎓" },
   { key: "teacher-content", label: "المحتوى التعليمي", icon: "📘" },
+  { key: "teacher-live", label: "الدروس المباشرة", icon: "🎥" },
   { key: "teacher-payroll", label: "المستحقات", icon: "💰" },
   { key: "teacher-attendance", label: "تسجيل الحضور", icon: "📅" },
   { key: "teacher-schedule", label: "الجدول الدراسي", icon: "🗓️" },
@@ -29,6 +31,7 @@ const NAV_TEACHER = [
 const NAV_STUDENT = [
   { key: "student-home", label: "ملفي", icon: "🧑‍🎓" },
   { key: "learn", label: "دروسي", icon: "📘" },
+  { key: "live", label: "الدروس المباشرة", icon: "🎥" },
   { key: "student-fees", label: "الرسوم والمدفوعات", icon: "💳" },
   { key: "student-schedule", label: "الجدول الدراسي", icon: "🗓️" },
 ];
@@ -190,6 +193,7 @@ async function route() {
     if (CURRENT_USER.role === "teacher") {
       if (view === "teacher-attendance") await renderTeacherAttendance(main);
       else if (view === "teacher-content") await renderContentCourses(main);
+      else if (view === "teacher-live") await renderLiveManager(main);
       else if (view === "curriculum" && parts[1]) { renderNav("teacher-content"); await renderCurriculumEditor(main, parts[1]); }
       else if (view === "progress" && parts[1]) { renderNav("teacher-content"); await renderCourseProgress(main, parts[1]); }
       else if (view === "quiz" && parts[1]) { renderNav("teacher-content"); await renderQuizEditor(main, parts[1]); }
@@ -200,6 +204,7 @@ async function route() {
     } else if (CURRENT_USER.role === "student") {
       if (view === "student-schedule") await renderStudentSchedule(main);
       else if (view === "learn" && parts[1]) await renderStudentCourse(main, parts[1]);
+      else if (view === "live") await renderStudentLive(main);
       else if (view === "learn") await renderStudentLearning(main);
       else if (view === "lesson" && parts[1]) { renderNav("learn"); await renderStudentLesson(main, parts[1]); }
       else if (view === "take" && parts[1]) { renderNav("learn"); await renderStudentQuiz(main, parts[1]); }
@@ -211,6 +216,7 @@ async function route() {
     else if (view === "teachers") await renderTeachers(main);
     else if (view === "courses") await renderCourses(main);
     else if (view === "content") await renderContentCourses(main);
+    else if (view === "live-admin") await renderLiveManager(main);
     else if (view === "curriculum" && parts[1]) { renderNav("content"); await renderCurriculumEditor(main, parts[1]); }
     else if (view === "progress" && parts[1]) { renderNav("content"); await renderCourseProgress(main, parts[1]); }
     else if (view === "quiz" && parts[1]) { renderNav("content"); await renderQuizEditor(main, parts[1]); }
@@ -2496,9 +2502,10 @@ async function renderStudentFees(main) {
 }
 
 async function renderStudentSchedule(main) {
-  const slots = await api("/me/student/schedule");
+  const [slots, liveStrip] = await Promise.all([api("/me/student/schedule"), upcomingLiveStripHTML()]);
   main.innerHTML = `
     <div class="section-header"><div><div class="eyebrow">${slots.length} حصة مجدولة</div><h2>الجدول الدراسي</h2></div></div>
+    ${liveStrip}
     <div class="schedule-grid">${scheduleGridHTML(slots)}</div>`;
 }
 

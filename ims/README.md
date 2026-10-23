@@ -182,6 +182,15 @@ admin credentials shown in the console on that first run (also saved to
 - **Dashboard** — headcounts, this month's revenue, total outstanding
   balance, and today's attendance rate.
 
+- **Online learning (LMS)** — every course is either *on-site* or *online*. Courses get a
+  curriculum (modules → lessons with video, PDFs/attachments and links), bulk import from
+  CSV/JSON, lesson release rules (manual, scheduled, after the previous lesson, after
+  passing a quiz), progress tracking, online quizzes (multiple choice, true/false,
+  hand-graded text) with attempts and time limits, per-lesson questions & comments,
+  in-app notifications, and live lessons on Google Meet. Videos are hosted on YouTube /
+  Vimeo / Bunny Stream, never on this server. See `docs/LMS_SETUP.md` for the optional
+  Bunny Stream and Google settings.
+
 ## 5. Roles and accounts
 
 The system has four roles, each with a different scope of access:

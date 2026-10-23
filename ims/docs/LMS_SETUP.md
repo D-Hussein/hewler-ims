@@ -56,5 +56,65 @@ the browser upload were tested against a local mock of the Bunny API
 reaches "ready", plays in a lesson, and that a copied embed URL stops working after the
 TTL.
 
-## 3. Google Meet
-See section 3 of this file once Phase 9 is implemented (live lessons).
+## 3. Google Meet (live lessons)
+
+### Manual link mode (no setup)
+The teacher creates a meeting in Google Meet / Google Calendar and pastes the link
+(`https://meet.google.com/abc-defg-hij`) into "الدروس المباشرة". Recommended Meet
+settings for the organiser: **Host management on**, access type **Trusted** or
+**Restricted** (Workspace) so that anyone not invited must be **admitted by the host**.
+The platform shows the link only to eligible students and only from
+`join_window_minutes` (default 15) before the start until 30 minutes after the end —
+but a student who has the link can still share it. Admission in Meet is the real gate.
+
+Whether a student needs a Google account depends on the organiser's account type and
+the meeting's access settings: with a personal Gmail organiser or "Open" access, guests
+can usually join from a browser after the host admits them; Workspace domains may
+require sign-in. Test with a student phone before the first lesson.
+
+### Integrated mode (automatic creation via the Google Calendar API)
+Requirements: a Google account **owned by the institute** (preferably Google Workspace),
+a Google Cloud project, and an OAuth client. Do not use a teacher's personal account.
+
+1. Google Cloud Console → create a project → **APIs & Services → Library**: enable
+   **Google Calendar API**.
+2. **OAuth consent screen**: type *Internal* (Workspace) or *External* (publish it, or
+   tokens of an app in "Testing" expire after 7 days). Add the scope
+   `https://www.googleapis.com/auth/calendar.events` only.
+3. **Credentials → Create OAuth client ID** (type *Web application*; add
+   `https://developers.google.com/oauthplayground` as an authorised redirect URI).
+4. Obtain a refresh token once, signed in as the institute account: open the OAuth 2.0
+   Playground → ⚙ → "Use your own OAuth credentials" → enter the client id/secret →
+   authorise only `https://www.googleapis.com/auth/calendar.events` → "Exchange
+   authorization code for tokens" → copy the **refresh token**.
+5. Set:
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `GOOGLE_CLIENT_ID` | yes | OAuth client id |
+| `GOOGLE_CLIENT_SECRET` | yes | OAuth client secret (server only) |
+| `GOOGLE_REFRESH_TOKEN` | yes | Refresh token of the institute account (server only) |
+| `GOOGLE_CALENDAR_ID` | no (`primary`) | Calendar that receives the events |
+| `LIVE_REMINDER_MINUTES` | no (60) | In-app reminder this many minutes before a lesson |
+
+What the platform sends to Google: title, description, start/end and time zone. It does
+**not** add students as attendees and sends no student data. Meetings are created with
+`conferenceDataVersion=1` and a `hangoutsMeet` create request; rescheduling patches the
+event; cancelling deletes it (if Google is unreachable the lesson is still cancelled in
+the platform and the user is told to delete the calendar event by hand).
+
+**Verification status:** tested only against a local mock of the token endpoint and the
+Calendar events API (`tests/mocks/google.js`). Before relying on it: create one lesson in
+"إنشاء تلقائي" mode, confirm the event + Meet link appear in the institute calendar, open
+the link from a student phone, reschedule and cancel it.
+
+### Attendance
+Automatic attendance from Google (Meet REST API `conferenceRecords.participants`) is
+**not implemented**: it requires a Workspace edition with that API, an extra scope, and
+anonymous guests carry only a display name — matching them to students by name would be
+unreliable. The teacher records attendance manually per lesson ("الحضور"); the list also
+shows whether each student opened the link through the platform (a hint, not proof).
+
+## 4. Notifications
+All notifications are in-app (🔔). No e-mail, SMS or WhatsApp is sent — no such provider
+is configured.

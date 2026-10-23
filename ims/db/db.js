@@ -560,6 +560,56 @@ function initDb() {
     CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, id);
   `);
 
+  // --- LMS phase 9: live lessons (Google Meet). A session belongs to a course and,
+  // optionally, to one class of it (then only that class's students are eligible).
+  // starts_at is a UTC instant; timezone is the IANA zone the lesson was planned in
+  // (used for Google Calendar and shown to users). The meeting link is only handed to
+  // eligible students inside the join window. Attendance is recorded by the teacher;
+  // live_join_log only notes that a student opened the link (evidence, not attendance). ---
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS live_sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course_id INTEGER NOT NULL REFERENCES courses(id),
+      class_id INTEGER REFERENCES classes(id),
+      title TEXT NOT NULL,
+      description TEXT,
+      starts_at TEXT NOT NULL,
+      timezone TEXT NOT NULL,
+      duration_minutes INTEGER NOT NULL DEFAULT 60,
+      mode TEXT NOT NULL DEFAULT 'manual',
+      meet_url TEXT,
+      google_event_id TEXT,
+      status TEXT NOT NULL DEFAULT 'scheduled',
+      published INTEGER NOT NULL DEFAULT 1,
+      join_window_minutes INTEGER NOT NULL DEFAULT 15,
+      reminder_sent_at TEXT,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      cancelled_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_live_sessions_course ON live_sessions(course_id, starts_at);
+    CREATE INDEX IF NOT EXISTS idx_live_sessions_start ON live_sessions(starts_at);
+
+    CREATE TABLE IF NOT EXISTS live_attendance (
+      session_id INTEGER NOT NULL REFERENCES live_sessions(id),
+      student_id INTEGER NOT NULL REFERENCES students(id),
+      status TEXT NOT NULL,
+      source TEXT NOT NULL DEFAULT 'manual',
+      recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      recorded_at TEXT NOT NULL,
+      PRIMARY KEY (session_id, student_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS live_join_log (
+      session_id INTEGER NOT NULL REFERENCES live_sessions(id),
+      student_id INTEGER NOT NULL REFERENCES students(id),
+      first_join_at TEXT NOT NULL,
+      last_join_at TEXT NOT NULL,
+      PRIMARY KEY (session_id, student_id)
+    );
+  `);
+
   // NOTE: attendance records outside a student's enrollment window are NO LONGER
   // deleted automatically at startup. That cleanup used to run unconditionally on
   // every boot, which meant a perfectly normal correction to an enrollment date could

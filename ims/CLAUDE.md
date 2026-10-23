@@ -24,6 +24,9 @@ Node ≥20 + Express + better-sqlite3 · vanilla JS SPA with hash routing · JWT
 - `public/js/app.js` — the whole frontend (~2.8k lines); `public/css/style.css` (app) + `welcome.css` (landing page)
 - `tests/` — `node:test` suite; each run uses a temp `DATA_DIR`, never `./data`
 - Deep history, decisions and known limitations: `docs/PROJECT_HISTORY.md` (read when relevant, not every task)
+- Online learning (LMS): plan + per-phase log `docs/ONLINE_LEARNING_IMPLEMENTATION_PLAN.md`, external setup `docs/LMS_SETUP.md`.
+  Routes `curriculum.js` / `quizzes.js` / `discussions.js` / `live.js` (staff+teachers), `learn.js` (students), `notifications.js`;
+  access engine `utils/lmsAccess.js` (every student content request goes through it); frontend `public/js/lms.js` + `public/css/lms.css`
 
 ## Domain rules (non-obvious — do not change without asking)
 - **Monthly billing**: enrolment month prorated by week `(5-week)/4`; later months full; withdrawal month mirrored `week/4`; same-month enrol+withdraw `max(0, w+e-1)`. Class closure or withdrawal stops billing.
@@ -33,6 +36,7 @@ Node ≥20 + Express + better-sqlite3 · vanilla JS SPA with hash routing · JWT
 - **Attendance**: a student exists in a session only within their enrolment window. Teachers may record *today* only (server-enforced). Statuses: present/late/absent.
 - **Calendar day vs instant**: "today"/"this month" come from `utils/clock.js` (APP_TIMEZONE); timestamps are UTC ISO.
 - Student API: own free-text note is `notes`; teacher notes are `teacherNotes` (a past bug overwrote notes — keep them separate).
+- **LMS access**: students reach content only via `/api/learn` + `studentLessonAccess()` (404 = must not know it exists, 403 = locked). Teachers manage only courses of classes they teach. Correct quiz answers never go to a student before submission. Videos are never stored locally (provider reference only).
 
 ## Security invariants (never weaken)
 - No hardcoded secrets/passwords; production refuses to boot without a strong `JWT_SECRET`.

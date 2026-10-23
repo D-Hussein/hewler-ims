@@ -17,6 +17,7 @@ const { nowInstant } = require("../utils/clock");
 const progress = require("../utils/lmsProgress");
 const quizEngine = require("../utils/quiz");
 const discussions = require("../utils/discussions");
+const live = require("../utils/live");
 const { notify, teacherUsersForStudentCourse } = require("../utils/notify");
 
 const router = express.Router();
@@ -281,6 +282,31 @@ router.post("/posts/:postId/resolve", (req, res) => {
   const resolved = (req.body || {}).resolved !== false;
   db.prepare("UPDATE lesson_posts SET status = ?, updated_at = ? WHERE id = ?").run(resolved ? "resolved" : "open", nowInstant(), p.id);
   res.json({ ok: true });
+});
+
+// ---------- live lessons ----------
+
+router.get("/live", (req, res) => {
+  res.json(live.sessionsForStudent(req.user.linkedStudentId));
+});
+
+// Returns the meeting link only to an eligible student inside the join window, and
+// notes the first/last time they opened it (evidence for the teacher, not attendance).
+router.post("/live/:id/join", (req, res) => {
+  const sid = req.user.linkedStudentId;
+  const s = db.prepare("SELECT * FROM live_sessions WHERE id = ? AND published = 1").get(req.params.id);
+  if (!s || !live.isEligible(sid, s)) return res.status(404).json({ error: "الدرس المباشر غير موجود" });
+  const state = live.joinState(s);
+  if (state !== "open") {
+    const msg = { cancelled: "أُلغي هذا الدرس", not_yet: "لم يُفتح رابط الدرس بعد", ended: "انتهى هذا الدرس", no_link: "لم يُضف رابط الاجتماع بعد" }[state];
+    return res.status(409).json({ error: msg, joinState: state });
+  }
+  const now = nowInstant();
+  db.prepare(
+    `INSERT INTO live_join_log (session_id, student_id, first_join_at, last_join_at) VALUES (?,?,?,?)
+     ON CONFLICT(session_id, student_id) DO UPDATE SET last_join_at = excluded.last_join_at`
+  ).run(s.id, sid, now, now);
+  res.json({ meetUrl: s.meet_url });
 });
 
 module.exports = router;

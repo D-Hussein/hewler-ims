@@ -316,7 +316,7 @@ See `docs/LMS_SETUP.md` (created in Phase 4/9). Variables: `VIDEO_PROVIDER_BUNNY
 | 6 | complete | see git log ("LMS phase 6") | 111/111 tests |
 | 7 | complete | see git log ("LMS phase 7") | 130/130 tests |
 | 8 | complete | see git log ("LMS phase 8") | 144/144 tests |
-| 9 | not started | | |
+| 9 | **complete for manual-link mode; integrated Google mode verified only against a mock** | see git log ("LMS phase 9") | 160/160 tests |
 
 ## 12. Git / push policy for this task
 Commit per phase on `claude/ecstatic-gauss-mewcf3`. No push is performed automatically;
@@ -688,3 +688,110 @@ remaining issues.)
   phone: payload displayed as text, not executed (checked in the page); teacher saw the
   🔔 badge, opened notifications, replied and pinned on the moderation page; student's
   badge then showed the reply. Desktop + 390 px, no overflow, no console errors.
+
+### Phase 9 — Live lessons with Google Meet — manual mode complete; Google mode mock-verified only
+- **Migrations:** `live_sessions` (course, optional class, UTC start + IANA zone,
+  duration, mode, Meet URL, Google event id, status, published, join window,
+  reminder stamp), `live_attendance` (manual, per student), `live_join_log` (first/last
+  time a student opened the link through the platform).
+- **Eligibility** (`utils/live.js`): current enrolment in the session's class (or any
+  open class of the course for course-wide sessions) on the lesson's institute-calendar
+  day; active, non-archived student; class not closed/archived. The link is returned
+  only to eligible students, only for published + scheduled sessions, only inside the
+  join window (default 15 min before → 30 min after the end). Meet URLs are validated
+  and normalised to `https://meet.google.com/xxx-xxxx-xxx`.
+- **Modes:** manual link (always available); integrated (`utils/googleMeet.js`): OAuth
+  refresh-token grant → Calendar `events.insert` with `conferenceDataVersion=1` and a
+  `hangoutsMeet` create request (requestId for idempotency, read-back when the
+  conference is pending), `PATCH` on reschedule, `DELETE` on cancel; revoked access
+  token refreshed once; outages → 502 retryable with nothing saved; bad refresh token →
+  non-retryable; secrets never returned or logged; students are never sent to Google
+  as attendees.
+- **Permissions:** admin/staff any course (incl. course-wide sessions); teachers only
+  for classes they teach (course-wide and other teachers' classes → 403/404).
+- **Notifications/reminders:** in-app notifications to eligible students on create,
+  reschedule (also resets the reminder) and cancel; one reminder `LIVE_REMINDER_MINUTES`
+  (default 60) before the start, claimed atomically so it is never sent twice. No
+  external messages.
+- **Attendance:** manual by teacher/admin after the start (present/late/absent, eligible
+  students only); "فتح الرابط" evidence shown next to each student. Automatic Google
+  attendance deliberately not implemented (see `docs/LMS_SETUP.md` §3).
+- **UI:** "الدروس المباشرة" for admin/staff and teachers (list upcoming/past, create/edit
+  form with eligible-students selector, device-local time entry, time zone, join window,
+  manual/automatic mode, cancel, attendance modal); student "الدروس المباشرة" page (time
+  in device zone + institute zone, instructions, join button that opens Meet in a new
+  tab with `opener` cleared, waiting-room/Google-account notes), upcoming-live strip on
+  "دروسي" and the student's schedule page.
+- **Files:** `db/db.js`, `server.js`, `utils/live.js` (new), `utils/googleMeet.js`
+  (new), `routes/live.js` (new), `routes/learn.js`, `utils/audit.js`,
+  `public/js/lms.js`, `public/js/app.js`, `public/css/lms.css`, `docs/LMS_SETUP.md`,
+  `.env.example`, `tests/lms-live.test.js` (new), `tests/mocks/google.js` (new).
+- **Tests run:** `npm test` → 160 tests, 160 pass. New (16) — manual mode (real):
+  Meet URL validation (5 bad inputs) + normalisation; teacher scoping (other class,
+  course-wide, foreign course) and admin course-wide eligibility (withdrawn excluded);
+  visibility by class/course/withdrawn; link only inside the window; join endpoint
+  (eligible 200 + log, not-yet 409, others 404, teacher 403); creation notifications
+  only to eligible; exactly one reminder; reschedule notify + audit + invalid URL;
+  cancel hides link/join + notifies + blocks edits; attendance rules + join evidence +
+  student sees own status; Google mode refused when unconfigured. Integrated mode
+  (**MOCK**): event created with `conferenceDataVersion=1`, hangoutsMeet, zone, no
+  attendees/student data, no secrets in response; pending conference read-back; revoked
+  token refreshed on PATCH; outage → 502 retryable, nothing saved; cancel → DELETE and
+  still-cancelled-with-warning when Google is down; invalid refresh token →
+  non-retryable, secrets absent from response and server log.
+- **Browser check:** teacher created a manual-link lesson through the form; admin created
+  a course-wide lesson in automatic mode against the mock; student (390 px) saw the
+  lesson cards, pressed "انضم الآن" → a new tab requested
+  `https://meet.google.com/abc-defg-hij` with `window.opener === null` (the page itself
+  did not load because the build sandbox blocks Google — expected); schedule page shows
+  the upcoming-live strip. No console errors, no overflow.
+- **Not verified (needs real Google account):** automatic creation against real Google,
+  real Meet join from a phone, guest admission behaviour, Calendar reschedule/cancel.
+
+---
+
+## 14. Final summary (end of this implementation run)
+
+### Phase status
+| Phase | Status |
+|---|---|
+| 0 Inspection & plan | complete |
+| 1 Course type | complete |
+| 2 Curriculum | complete |
+| 3 Import | complete (CSV/JSON; ZIP not supported — would need a dependency) |
+| 4 Video | **partially complete** — link providers + Bunny code done and mock-tested; real Bunny upload/playback and real YouTube playback not verified (no credentials / sandbox network) |
+| 5 Access rules | complete |
+| 6 Progress | complete |
+| 7 Quizzes | complete |
+| 8 Discussions & notifications | complete (in-app only) |
+| 9 Live lessons | complete for manual Meet links; automatic Google mode mock-verified only |
+
+### Required test list → where it is covered
+1 on-site course keeps working — `lms-courses` + whole `regression.test.js` ·
+2 online course — `lms-courses` · 3 module/lesson + reorder — `lms-curriculum` (+UI) ·
+4 link/play video — `lms-video`, `lms-access` (embed URL only; real playback unverified) ·
+5 upload failure + retry — `lms-video` (mock) · 6 import, no duplicates — `lms-import` ·
+7 locked lesson blocked — `lms-access` · 8 teacher blocked on foreign course —
+`lms-curriculum`, `lms-quiz`, `lms-live` · 9 progress saved — `lms-progress` ·
+10 quiz attempt + result — `lms-quiz` (+UI) · 11 progression blocked — `lms-access`,
+`lms-quiz` · 12 unlock when met — `lms-access`, `lms-quiz` · 13 question + reply —
+`lms-discussions` (+UI) · 14 live lesson for eligible only — `lms-live` · 15 reschedule
++ cancel — `lms-live` · 16 provider / Meet errors — `lms-video`, `lms-live` (mocks) ·
+17 existing features — `regression.test.js` (32 original tests, unchanged, passing).
+
+### Known limitations / risks
+- YouTube/Vimeo videos are not protected once the link is known (stated in UI + docs).
+- Meet links can be re-shared; rely on Meet's host admission.
+- Attachments live in `DATA_DIR/attachments` — not included in the in-app DB backup.
+- Login-throttle and the reminder loop are per process (single-instance deployment, as
+  before). SQLite remains adequate for one institute; very high concurrency would
+  justify revisiting (see `PROJECT_HISTORY.md`).
+- `public/js/lms.js` (~1.4k lines) is separate from `app.js` but still a single file.
+- Real external integrations (Bunny, Google) require an operator test after setup.
+
+### Remaining tasks
+1. Configure Bunny Stream and/or Google per `docs/LMS_SETUP.md` and run the manual
+   verification steps listed there (closes Phase 4 and the integrated part of Phase 9).
+2. Phone test of a real Meet lesson (guest admission, Google-account requirement).
+3. Optional: ZIP curriculum bundles (needs an approved dependency), automatic Meet
+   attendance (Workspace + Meet REST API), e-mail/WhatsApp notifications (provider).

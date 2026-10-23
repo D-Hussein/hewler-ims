@@ -73,6 +73,7 @@ app.use("/api/curriculum", requireAuth, requireRole("admin", "staff", "teacher")
 app.use("/api/quizzes", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/quizzes"));
 app.use("/api/discussions", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/discussions"));
 app.use("/api/notifications", require("./routes/notifications"));
+app.use("/api/live", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/live"));
 // Students reach course content only through this router, which re-checks enrolment and
 // the lesson release rules on every request.
 app.use("/api/learn", require("./routes/learn"));
@@ -125,6 +126,9 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 4000;
+// In-app reminders shortly before live lessons (see utils/live.js).
+require("./utils/live").startReminderLoop();
+
 app.listen(PORT, () => {
   console.log(`التوقيت المعتمد للنظام: ${describeTimeZone()}  (عدّله عبر APP_TIMEZONE)`);
   console.log(`Institute Management System running at http://localhost:${PORT}`);

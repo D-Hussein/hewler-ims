@@ -609,9 +609,10 @@ function lockText(lock) {
 }
 
 async function renderStudentLearning(main) {
-  const courses = await api("/learn/courses");
+  const [courses, liveStrip] = await Promise.all([api("/learn/courses"), upcomingLiveStripHTML()]);
   main.innerHTML = `
     <div class="section-header"><div><div class="eyebrow">التعلم الإلكتروني</div><h2>دروسي</h2></div></div>
+    ${liveStrip}
     ${courses.length === 0 ? emptyState("لا يوجد محتوى إلكتروني متاح لك حاليًا", "يظهر هنا محتوى الكورسات المسجل فيها بعد أن ينشره المعهد.") : `
     <div class="course-grid">${courses.map((c) => `
       <a class="card course-card lms-course-link" href="#/learn/${c.id}">
@@ -1203,3 +1204,186 @@ async function openNotifications() {
 }
 
 document.getElementById("notif-btn").addEventListener("click", () => openNotifications().catch((e) => alert(e.message)));
+
+/* ============================== LIVE LESSONS ============================== */
+const LIVE_STATE = {
+  open: ["badge-success", "الرابط مفتوح الآن"], not_yet: ["badge-accent", "قادم"], ended: ["badge-muted", "انتهى"],
+  cancelled: ["badge-danger", "ملغى"], no_link: ["badge-warning", "بلا رابط"],
+};
+const liveBadge = (state) => `<span class="badge ${LIVE_STATE[state][0]} fee-type-badge">${LIVE_STATE[state][1]}</span>`;
+function fmtInZone(iso, tz) {
+  try { return new Date(iso).toLocaleString("ar-u-nu-latn", { timeZone: tz, weekday: "long", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
+  catch (e) { return fmtDateTime(iso); }
+}
+
+async function renderLiveManager(main) {
+  const [sessions, targets] = await Promise.all([api("/live"), api("/live/targets")]);
+  const now = Date.now();
+  const upcoming = sessions.filter((s) => Date.parse(s.startsAt) + s.durationMinutes * 60000 >= now).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const past = sessions.filter((s) => !upcoming.includes(s));
+  const row = (s) => `
+    <div class="lms-lesson ${s.status === "cancelled" ? "is-archived" : ""}">
+      <span class="lms-state">🎥</span>
+      <div class="lms-lesson-main"><div class="strong">${esc(s.title)} ${liveBadge(s.joinState)}${s.published ? "" : '<span class="badge badge-muted fee-type-badge">مخفي</span>'}${s.mode === "google" ? '<span class="badge badge-info fee-type-badge">Google تلقائي</span>' : ""}</div>
+        <div class="muted small">${esc(fmtInZone(s.startsAt, s.timezone))} (${esc(s.timezone)}) · ${s.durationMinutes} د · ${esc(s.courseName)}${s.className ? " › " + esc(s.className) : " (كل الفصول)"} · ${s.eligibleCount} طالب مؤهل</div>
+        ${s.meetUrl ? `<div class="small mono lms-link-line">${esc(s.meetUrl)}</div>` : ""}</div>
+      <div class="lms-row-actions">
+        ${s.status !== "cancelled" ? `<button class="icon-btn live-edit" data-id="${s.id}" aria-label="تعديل">✎</button><button class="btn btn-sm btn-outline live-att" data-id="${s.id}">الحضور</button><button class="icon-btn live-cancel" data-id="${s.id}" aria-label="إلغاء">✕</button>` : `<button class="btn btn-sm btn-outline live-att" data-id="${s.id}">الحضور</button>`}
+      </div>
+    </div>`;
+  main.innerHTML = `
+    <div class="section-header">
+      <div><div class="eyebrow">Google Meet</div><h2>الدروس المباشرة</h2>
+        <div class="muted small">${targets.googleConfigured ? "الإنشاء التلقائي للاجتماعات مفعّل." : "وضع الرابط اليدوي: أنشئ الاجتماع في Google Meet وألصق رابطه. (الإنشاء التلقائي يتطلب إعداد Google — راجع docs/LMS_SETUP.md)"}</div></div>
+      <div class="actions"><button class="btn btn-primary" id="add-live" ${targets.classes.length ? "" : "disabled"}>+ درس مباشر</button></div>
+    </div>
+    <div class="card"><h3>القادمة (${upcoming.length})</h3>${upcoming.length ? `<div class="lms-lessons">${upcoming.map(row).join("")}</div>` : emptyState("لا توجد دروس مباشرة قادمة")}</div>
+    <div class="card" style="margin-top:16px"><h3>السابقة</h3>${past.length ? `<div class="lms-lessons">${past.map(row).join("")}</div>` : emptyState("لا يوجد")}</div>`;
+  const redraw = () => renderLiveManager(main);
+  document.getElementById("add-live").addEventListener("click", () => openLiveForm(null, targets, redraw));
+  main.querySelectorAll(".live-edit").forEach((b) => b.addEventListener("click", () => openLiveForm(sessions.find((s) => s.id == b.dataset.id), targets, redraw)));
+  main.querySelectorAll(".live-att").forEach((b) => b.addEventListener("click", () => openLiveAttendance(b.dataset.id).catch((e) => alert(e.message))));
+  main.querySelectorAll(".live-cancel").forEach((b) => b.addEventListener("click", () => confirmDialog("إلغاء هذا الدرس المباشر؟", "يُخفى الرابط عن الطلاب ويصلهم إشعار بالإلغاء.", async () => {
+    const r = await api(`/live/${b.dataset.id}/cancel`, { method: "POST" });
+    if (r.googleWarning) alert("أُلغي الدرس، لكن: " + r.googleWarning + " — احذف الحدث من تقويم Google يدويًا.");
+    redraw();
+  }, { confirmLabel: "إلغاء الدرس" })));
+}
+
+function openLiveForm(s, targets, onSaved) {
+  const editing = !!s;
+  s = s || { durationMinutes: 60, joinWindowMinutes: 15, timezone: targets.defaultTimezone, published: true, mode: "manual" };
+  const target = s.classId ? `class:${s.classId}` : s.courseId ? `course:${s.courseId}` : "";
+  const courses = [...new Map(targets.classes.map((c) => [c.course_id, c.course_name])).entries()];
+  openModal(editing ? "تعديل الدرس المباشر" : "درس مباشر جديد", `
+    <div class="field"><label>العنوان *</label><input id="f-title" maxlength="200" value="${esc(s.title || "")}" /></div>
+    <div class="field"><label>التعليمات للطلاب</label><textarea id="f-desc" maxlength="5000" placeholder="مثال: ادخل قبل الموعد بخمس دقائق، وجهّز دفترك">${esc(s.description || "")}</textarea></div>
+    <div class="form-grid-2">
+      <div class="field"><label>الطلاب المؤهلون *</label><select id="f-target" ${editing ? "disabled" : ""}>
+        <option value="">اختر…</option>
+        ${targets.classes.map((c) => `<option value="class:${c.id}" data-course="${c.course_id}" ${target === "class:" + c.id ? "selected" : ""}>${esc(c.course_name)} › ${esc(c.name)}</option>`).join("")}
+        ${targets.canScheduleCourseWide ? courses.map(([id, name]) => `<option value="course:${id}" ${target === "course:" + id ? "selected" : ""}>${esc(name)} — كل الفصول</option>`).join("") : ""}
+      </select></div>
+      <div class="field"><label>الموعد *</label><input type="datetime-local" id="f-start" value="${toLocalInput(s.startsAt)}" /></div>
+      <div class="field"><label>المدة (دقيقة)</label><input type="number" min="10" max="600" id="f-duration" value="${s.durationMinutes}" /></div>
+      <div class="field"><label>يُفتح الرابط قبل الموعد بـ (دقيقة)</label><input type="number" min="0" max="120" id="f-window" value="${s.joinWindowMinutes}" /></div>
+      <div class="field"><label>المنطقة الزمنية</label><input id="f-tz" dir="ltr" value="${esc(s.timezone)}" /></div>
+      ${editing ? "" : `<div class="field"><label>طريقة إنشاء الاجتماع</label><select id="f-mode">
+        <option value="manual">لصق رابط Google Meet</option>
+        <option value="google" ${targets.googleConfigured ? "" : "disabled"}>إنشاء تلقائي عبر Google${targets.googleConfigured ? "" : " (غير مُعدّ)"}</option></select></div>`}
+    </div>
+    ${s.mode === "manual" ? `<div class="field lms-when-manual-link"><label>رابط Google Meet *</label><input id="f-url" dir="ltr" placeholder="https://meet.google.com/abc-defg-hij" value="${esc(s.meetUrl || "")}" /></div>` : ""}
+    <label class="check-line"><input type="checkbox" id="f-published" ${s.published ? "checked" : ""} /> <span>ظاهر للطلاب المؤهلين</span></label>
+    <div class="field-hint">الموعد يُدخل بتوقيت جهازك ويُحفظ بدقة. يرى الطالب الرابط فقط خلال نافذة الانضمام. لتقييد الدخول فعّل في Google Meet خيار «يجب أن يسمح المضيف بالدخول».</div>
+    <div id="form-error" class="error-text hidden"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إلغاء</button><button class="btn btn-primary" id="save-btn">حفظ</button></div>`, 640);
+  const modeSel = document.getElementById("f-mode");
+  if (modeSel) modeSel.addEventListener("change", () => {
+    const box = document.querySelector(".lms-when-manual-link");
+    if (box) box.classList.toggle("hidden", modeSel.value !== "manual");
+  });
+  document.getElementById("cancel-btn").addEventListener("click", closeModal);
+  document.getElementById("save-btn").addEventListener("click", async (e) => {
+    const payload = {
+      title: val("f-title"), description: val("f-desc"), startsAt: fromLocalInput(val("f-start")),
+      durationMinutes: Number(val("f-duration")), joinWindowMinutes: Number(val("f-window")), timezone: val("f-tz"),
+      published: document.getElementById("f-published").checked,
+    };
+    const urlEl = document.getElementById("f-url");
+    if (urlEl && (!modeSel || modeSel.value === "manual")) payload.meetUrl = urlEl.value.trim();
+    if (!payload.title || !payload.startsAt) return showFormError("العنوان والموعد مطلوبان");
+    e.target.disabled = true;
+    try {
+      if (editing) await api(`/live/${s.id}`, { method: "PUT", body: JSON.stringify(payload) });
+      else {
+        const t = val("f-target");
+        if (!t) { e.target.disabled = false; return showFormError("اختر الطلاب المؤهلين"); }
+        const [kind, id] = t.split(":");
+        const opt = document.querySelector(`#f-target option[value="${t}"]`);
+        payload.courseId = kind === "course" ? Number(id) : Number(opt.dataset.course);
+        if (kind === "class") payload.classId = Number(id);
+        payload.mode = modeSel.value;
+        await api("/live", { method: "POST", body: JSON.stringify(payload) });
+      }
+      closeModal(); onSaved();
+    } catch (err) { e.target.disabled = false; showFormError(err.message); }
+  });
+}
+
+async function openLiveAttendance(id) {
+  const a = await api(`/live/${id}/attendance`);
+  const started = Date.parse(a.session.startsAt) <= Date.now();
+  const labels = { present: "حاضر", late: "متأخر", absent: "غائب" };
+  const state = {};
+  a.students.forEach((s) => { state[s.studentId] = s.status || (started ? "absent" : null); });
+  openModal(`حضور · ${a.session.title}`, `
+    <div class="field-hint" style="margin-bottom:8px">يُسجّل الحضور يدويًا. «فتح الرابط» يعني أن الطالب ضغط زر الانضمام من المنصة — وهو مؤشر مساعد وليس إثباتًا للحضور.${started ? "" : " يمكن التسجيل بعد بدء الدرس."}</div>
+    ${a.students.length === 0 ? emptyState("لا يوجد طلاب مؤهلون") : `<div class="lms-lessons">${a.students.map((s) => `
+      <div class="teacher-roster-row"><span>${esc(s.name)} ${s.eligible ? "" : '<span class="badge badge-muted fee-type-badge">لم يعد مؤهلًا</span>'}
+        <span class="muted small">${s.openedLinkAt ? "· فتح الرابط " + esc(fmtDateTime(s.openedLinkAt)) : "· لم يفتح الرابط"}</span></span>
+        ${s.eligible ? `<span class="lms-att-btns">${["present", "late", "absent"].map((k) => `<button class="btn btn-sm ${state[s.studentId] === k ? "btn-primary" : "btn-outline"} att-set" data-s="${s.studentId}" data-k="${k}" ${started ? "" : "disabled"}>${labels[k]}</button>`).join("")}</span>` : `<span class="small">${s.status ? labels[s.status] : "—"}</span>`}
+      </div>`).join("")}</div>`}
+    <div id="form-error" class="error-text hidden"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إغلاق</button>${started && a.students.some((s) => s.eligible) ? '<button class="btn btn-primary" id="save-att">حفظ الحضور</button>' : ""}</div>`, 640);
+  document.getElementById("cancel-btn").addEventListener("click", closeModal);
+  document.querySelectorAll(".att-set").forEach((b) => b.addEventListener("click", () => {
+    state[b.dataset.s] = b.dataset.k;
+    document.querySelectorAll(`.att-set[data-s="${b.dataset.s}"]`).forEach((x) => { x.classList.toggle("btn-primary", x === b); x.classList.toggle("btn-outline", x !== b); });
+  }));
+  const save = document.getElementById("save-att");
+  if (save) save.addEventListener("click", async () => {
+    const records = {};
+    a.students.filter((s) => s.eligible && state[s.studentId]).forEach((s) => { records[s.studentId] = state[s.studentId]; });
+    save.disabled = true;
+    try { await api(`/live/${id}/attendance`, { method: "PUT", body: JSON.stringify({ records }) }); closeModal(); }
+    catch (e) { save.disabled = false; showFormError(e.message); }
+  });
+}
+
+function studentLiveCardHTML(s) {
+  return `
+    <div class="card lms-live-card ${s.status === "cancelled" ? "is-archived" : ""}">
+      <div class="card-header-row"><h3>🎥 ${esc(s.title)}</h3>${liveBadge(s.joinState)}</div>
+      <div class="muted small">${esc(s.courseName || "")}${s.className ? " › " + esc(s.className) : ""}</div>
+      <div class="lms-live-time"><span class="strong">${esc(fmtInZone(s.startsAt, Intl.DateTimeFormat().resolvedOptions().timeZone))}</span> · ${s.durationMinutes} دقيقة</div>
+      <div class="muted small">بتوقيت جهازك — توقيت المعهد: ${esc(fmtInZone(s.startsAt, s.timezone))}</div>
+      ${s.description ? `<div class="lms-lesson-desc small">${esc(s.description).replace(/\n/g, "<br>")}</div>` : ""}
+      ${s.joinState === "open" ? `<button class="btn btn-primary live-join" data-id="${s.id}">انضم الآن عبر Google Meet</button>
+        <div class="field-hint">يفتح الرابط في تطبيق Google Meet أو المتصفح. قد تحتاج إلى انتظار موافقة المعلم على دخولك، وقد يُطلب منك تسجيل الدخول بحساب Google حسب إعدادات الاجتماع.</div>`
+        : s.joinState === "not_yet" ? `<div class="muted small">يظهر زر الانضمام في ${esc(fmtDateTime(s.joinOpensAt))}.</div>`
+          : s.joinState === "cancelled" ? '<div class="muted small">أُلغي هذا الدرس.</div>' : ""}
+      ${s.attendance ? `<div class="small">الحضور: ${{ present: "حاضر", late: "متأخر", absent: "غائب" }[s.attendance]}</div>` : ""}
+    </div>`;
+}
+function bindLiveJoin(root) {
+  root.querySelectorAll(".live-join").forEach((b) => b.addEventListener("click", async () => {
+    // Open the tab synchronously (popup blockers), then point it at the link once the
+    // server has confirmed the student may join right now.
+    const w = window.open("about:blank", "_blank");
+    try {
+      const r = await api(`/learn/live/${b.dataset.id}/join`, { method: "POST" });
+      if (w) { w.opener = null; w.location.href = r.meetUrl; } else location.href = r.meetUrl;
+    } catch (e) { if (w) w.close(); alert(e.message); }
+  }));
+}
+
+async function renderStudentLive(main) {
+  const list = await api("/learn/live");
+  const upcoming = list.filter((s) => s.joinState === "open" || s.joinState === "not_yet" || s.joinState === "no_link");
+  const rest = list.filter((s) => !upcoming.includes(s));
+  main.innerHTML = `
+    <div class="section-header"><div><div class="eyebrow">Google Meet</div><h2>الدروس المباشرة</h2></div></div>
+    ${upcoming.length ? upcoming.map(studentLiveCardHTML).join("") : emptyState("لا توجد دروس مباشرة قادمة")}
+    ${rest.length ? `<h3 class="lms-subhead">السابقة والملغاة</h3>${rest.map(studentLiveCardHTML).join("")}` : ""}`;
+  bindLiveJoin(main);
+}
+
+// Small "upcoming live lessons" strip used on the student's schedule and learning pages.
+async function upcomingLiveStripHTML() {
+  try {
+    const list = (await api("/learn/live")).filter((s) => s.joinState === "open" || s.joinState === "not_yet");
+    if (!list.length) return "";
+    return `<div class="card lms-live-strip"><div class="card-header-row"><h3>🎥 دروس مباشرة قادمة</h3><a class="btn btn-sm btn-ghost" href="#/live">عرض الكل ←</a></div>
+      ${list.slice(0, 3).map((s) => `<div class="teacher-roster-row"><span><span class="strong">${esc(s.title)}</span> <span class="muted small">${esc(fmtInZone(s.startsAt, Intl.DateTimeFormat().resolvedOptions().timeZone))}</span></span>${liveBadge(s.joinState)}</div>`).join("")}</div>`;
+  } catch (e) { return ""; }
+}
