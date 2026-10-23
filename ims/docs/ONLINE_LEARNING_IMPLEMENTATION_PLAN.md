@@ -752,6 +752,8 @@ remaining issues.)
 
 ## 14. Final summary (end of this implementation run)
 
+> The pre-production audit that followed is in `docs/LMS_RELEASE_READINESS.md`.
+
 ### Phase status
 | Phase | Status |
 |---|---|
@@ -791,6 +793,8 @@ check was invalid — a stale old-version process kept the port — and was redo
 - YouTube/Vimeo videos are not protected once the link is known (stated in UI + docs).
 - Meet links can be re-shared; rely on Meet's host admission.
 - Attachments live in `DATA_DIR/attachments` — not included in the in-app DB backup.
+  **Resolved in the release audit:** `npm run backup` / `npm run restore` cover the
+  database + attachments (see `docs/LMS_RELEASE_READINESS.md` §4).
 - Login-throttle and the reminder loop are per process (single-instance deployment, as
   before). SQLite remains adequate for one institute; very high concurrency would
   justify revisiting (see `PROJECT_HISTORY.md`).
