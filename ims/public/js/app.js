@@ -192,6 +192,7 @@ async function route() {
       else if (view === "teacher-content") await renderContentCourses(main);
       else if (view === "curriculum" && parts[1]) { renderNav("teacher-content"); await renderCurriculumEditor(main, parts[1]); }
       else if (view === "progress" && parts[1]) { renderNav("teacher-content"); await renderCourseProgress(main, parts[1]); }
+      else if (view === "quiz" && parts[1]) { renderNav("teacher-content"); await renderQuizEditor(main, parts[1]); }
       else if (view === "teacher-payroll") await renderTeacherPayroll(main);
       else if (view === "teacher-schedule") await renderTeacherSchedule(main);
       else await renderTeacherHome(main);
@@ -200,6 +201,7 @@ async function route() {
       else if (view === "learn" && parts[1]) await renderStudentCourse(main, parts[1]);
       else if (view === "learn") await renderStudentLearning(main);
       else if (view === "lesson" && parts[1]) { renderNav("learn"); await renderStudentLesson(main, parts[1]); }
+      else if (view === "take" && parts[1]) { renderNav("learn"); await renderStudentQuiz(main, parts[1]); }
       else if (view === "student-fees") await renderStudentFees(main);
       else await renderStudentHome(main);
     } else if (view === "dashboard") await renderDashboard(main);
@@ -210,6 +212,7 @@ async function route() {
     else if (view === "content") await renderContentCourses(main);
     else if (view === "curriculum" && parts[1]) { renderNav("content"); await renderCurriculumEditor(main, parts[1]); }
     else if (view === "progress" && parts[1]) { renderNav("content"); await renderCourseProgress(main, parts[1]); }
+    else if (view === "quiz" && parts[1]) { renderNav("content"); await renderQuizEditor(main, parts[1]); }
     else if (view === "classes" && parts[1]) await renderClassDetail(main, parts[1]);
     else if (view === "classes") await renderClasses(main);
     else if (view === "schedule") await renderSchedule(main);

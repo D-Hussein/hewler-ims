@@ -43,6 +43,9 @@ const ACTIONS = {
   LMS_CONTENT_RESTORE: "lms.content_restore",
   LMS_LESSON_RELEASE: "lms.lesson_release",
   LMS_IMPORT: "lms.import",
+  QUIZ_SETTINGS: "quiz.settings_change",
+  QUIZ_GRADE: "quiz.grade",
+  QUIZ_REGRADE: "quiz.regrade",
 };
 
 function actorFrom(req) {

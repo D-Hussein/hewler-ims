@@ -70,6 +70,7 @@ app.use("/api/archive", requireAuth, adminOnly, require("./routes/archive"));
 // Online learning: curriculum management for admin/staff (all courses) and teachers
 // (only the courses of their own classes — checked per request inside the router).
 app.use("/api/curriculum", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/curriculum"));
+app.use("/api/quizzes", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/quizzes"));
 // Students reach course content only through this router, which re-checks enrolment and
 // the lesson release rules on every request.
 app.use("/api/learn", require("./routes/learn"));

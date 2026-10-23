@@ -314,7 +314,7 @@ See `docs/LMS_SETUP.md` (created in Phase 4/9). Variables: `VIDEO_PROVIDER_BUNNY
 | 4 | **partially complete — real-provider verification blocked** | see git log ("LMS phase 4") | 82/82 tests; Bunny only against a mock; YouTube unreachable from the build sandbox |
 | 5 | complete (rules 4–6 delivered with Phase 7) | see git log ("LMS phase 5") | 102/102 tests |
 | 6 | complete | see git log ("LMS phase 6") | 111/111 tests |
-| 7 | not started | | |
+| 7 | complete | see git log ("LMS phase 7") | 130/130 tests |
 | 8 | not started | | |
 | 9 | not started | | |
 
@@ -587,3 +587,58 @@ remaining issues.)
 - **Browser check:** admin and teacher reports, content overview, admin student profile
   card, student "دروسي" — desktop + 390 px, no console errors, no overflow; fixed a
   mixed-direction label in the per-lesson list found during the check.
+
+### Phase 7 — Quizzes & assessment — complete (also closes Phase 5 rules 4–6)
+- **Migrations:** `quizzes`, `quiz_questions`, `quiz_attempts`
+  (`UNIQUE(quiz, student, attempt_no)`), `quiz_answers` (PK attempt+question). Kept
+  separate from the existing offline `exams`/`exam_results`, which are unchanged.
+- **Engine** (`utils/quiz.js`): question types `mcq` (2–8 options, one correct),
+  `true_false`, `text` (manual). Quiz settings: pass %, max attempts (0 = unlimited),
+  time limit, show answers (`after_submit`/`never`), required-for-completion, status.
+  Attempt lifecycle: start fixes the question set and max score (one answer row per
+  question) and the server-side deadline; restart while in progress resumes the same
+  attempt; simultaneous starts resolve to one attempt (unique constraint); autosave
+  validates each answer against the attempt's own questions; submit auto-grades
+  mcq/true-false, leaves written text answers `submitted` (empty text = 0); an attempt
+  past its deadline + 30 s grace is finalised with the saved answers and refuses late
+  answers; submitted attempts are immutable (resubmit returns the same result). Retake
+  allowed only while not passed and attempts remain. Manual grading/re-grading of text
+  answers only (bounded by the question's points), audited (`quiz.grade`,
+  `quiz.regrade`). A question used in any attempt is frozen (409) — archive + add new.
+- **Secrecy:** correct answers are never included in start/resume/autosave payloads
+  (test asserts no field matching /correct/ at all); after submission they are shown
+  only with `show_answers=after_submit`.
+- **Progression:** `course_modules.prerequisite_quiz_id` (same course, not inside the
+  gated module) locks a module until the quiz is passed — enforced in the access engine
+  for lessons, attachments and the module's quizzes; archiving a gating quiz releases
+  the module. Required published quizzes are part of course completion
+  (`requirements {total, met}`).
+- **API:** manager `/api/quizzes` (list/create/edit/archive/restore, questions CRUD +
+  reorder, attempts list, attempt detail, grade) — teachers limited to their courses
+  and to attempts of students in their own classes; learner `/api/learn/quizzes/:id`,
+  `/start`, `/api/learn/attempts/:id` (+ `/answers`, `/submit`), owner-only.
+- **UI:** curriculum editor lists quizzes per module and course-wide (+ اختبار), module
+  form "تفتح بعد اجتياز اختبار"; quiz page (settings, questions with type-specific
+  forms, attempts list, grading modal with per-question points/feedback). Student:
+  quizzes in the course outline, intro page (rules, attempts left, history), attempt
+  page (sticky countdown using the server clock offset, autosave with "✓ تم حفظ
+  إجاباتك", auto-submit at 0, confirm dialog warning about unanswered questions), result
+  page (score, per-question outcome, correct answer when allowed, teacher feedback).
+- **Files:** `db/db.js`, `server.js`, `utils/quiz.js` (new), `routes/quizzes.js` (new),
+  `routes/learn.js`, `routes/curriculum.js`, `utils/lmsValidate.js`, `utils/audit.js`,
+  `public/js/lms.js`, `public/js/app.js`, `public/css/lms.css`, `tests/lms-quiz.test.js`.
+- **Tests run:** `npm test` → 130 tests, 130 pass. New (19): authoring + 8 invalid
+  inputs; cross-course/student authoring refusal; outline shows quiz rules; start without
+  answer key + resume; autosave validation (bad option, wrong type, foreign question,
+  oversized text) and persistence across reload; other students/outsiders → 404 on
+  attempt/quiz; submit auto-grades with text pending and percent hidden; immutability +
+  idempotent resubmit; module gating incl. self-gating refusal; teacher grading →
+  60 % pass → module unlocks; re-grade flips outcome and relocks + audit; no retake after
+  pass, frozen question; teacher sees only own-class attempts; 4 concurrent starts → one
+  attempt; expired attempt finalised with saved answers, late answers refused,
+  `show_answers=never`; attempt limit; required quiz blocks course completion; archiving
+  a gating quiz releases the module; draft quiz invisible.
+- **Browser check:** teacher created a quiz with mcq/true-false/text questions and gated
+  module 2 through the UI; student (390 px) took it, reloaded mid-attempt (text answer
+  restored from the server), submitted; teacher graded in the modal → 80 %, passed,
+  module 2 unlocked for the student. No console errors, no overflow.

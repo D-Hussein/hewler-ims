@@ -15,6 +15,7 @@ const video = require("../utils/video");
 const attachments = require("../utils/attachments");
 const { nowInstant } = require("../utils/clock");
 const progress = require("../utils/lmsProgress");
+const quizEngine = require("../utils/quiz");
 
 const router = express.Router();
 router.use(requireAuth, requireRole("student"));
@@ -39,9 +40,16 @@ router.get("/courses", (req, res) => {
   res.json(list);
 });
 
+function publishedQuizzes(courseId) {
+  return db.prepare("SELECT * FROM quizzes WHERE course_id = ? AND status = 'published' AND archived_at IS NULL ORDER BY id").all(courseId);
+}
+
 router.get("/courses/:courseId", (req, res) => {
-  const o = access.studentOutline(req.user.linkedStudentId, Number(req.params.courseId));
+  const sid = req.user.linkedStudentId;
+  const o = access.studentOutline(sid, Number(req.params.courseId));
   if (!o) return res.status(404).json({ error: "الكورس غير موجود أو غير متاح لك" });
+  const quizzes = publishedQuizzes(o.course.id).map((q) => quizEngine.studentQuizSummary(sid, q));
+  const quizzesOf = (moduleId, locked) => quizzes.filter((q) => q.moduleId === moduleId).map((q) => ({ ...q, locked }));
   res.json({
     id: o.course.id, name: o.course.name, description: o.course.description, delivery_mode: o.course.delivery_mode,
     ...progress.studentCourseProgress(req.user.linkedStudentId, o.course.id),
@@ -51,7 +59,9 @@ router.get("/courses/:courseId", (req, res) => {
         id: x.lesson.id, title: x.lesson.title, durationMinutes: x.lesson.duration_minutes,
         state: x.state, lock: lockView(x.lock), completed: x.completed,
       })),
+      quizzes: quizzesOf(m.module.id, m.locked),
     })),
+    quizzes: quizzesOf(null, false),
   });
 });
 
@@ -126,6 +136,74 @@ router.post("/lessons/:lessonId/complete", (req, res) => {
        last_activity_at = excluded.last_activity_at`
   ).run(sid, r.entry.lesson.id, now, now, now);
   res.json({ ok: true, completed: true });
+});
+
+// ---------- quizzes ----------
+
+function quizGate(req, res) {
+  const r = quizEngine.studentQuizAccess(req.user.linkedStudentId, req.params.quizId);
+  if (r.status === 404) { res.status(404).json({ error: "الاختبار غير موجود أو غير متاح لك" }); return null; }
+  if (r.status === 403) { res.status(403).json({ error: "هذا الاختبار مقفل حاليًا", lock: lockView(r.lock) }); return null; }
+  return r.quiz;
+}
+
+router.get("/quizzes/:quizId", (req, res) => {
+  const quiz = quizGate(req, res);
+  if (!quiz) return;
+  const sid = req.user.linkedStudentId;
+  const attempts = db.prepare("SELECT * FROM quiz_attempts WHERE student_id = ? AND quiz_id = ? ORDER BY attempt_no").all(sid, quiz.id)
+    .map((a) => quizEngine.finaliseIfExpired(a, quiz))
+    .map((a) => ({ id: a.id, attemptNo: a.attempt_no, status: a.status, submittedAt: a.submitted_at, percent: a.status === "graded" ? a.percent : null, passed: a.status === "graded" ? !!a.passed : null }));
+  res.json({ ...quizEngine.studentQuizSummary(sid, quiz), courseId: quiz.course_id, showAnswers: quiz.show_answers, attempts });
+});
+
+router.post("/quizzes/:quizId/start", (req, res) => {
+  const quiz = quizGate(req, res);
+  if (!quiz) return;
+  const r = quizEngine.startAttempt(req.user.linkedStudentId, quiz);
+  if (!r.ok) return res.status(r.status).json({ error: r.error });
+  res.json({ resumed: r.resumed, attempt: quizEngine.attemptForStudent(r.attempt, quiz) });
+});
+
+// An attempt is reachable only by the student who owns it; its quiz must still be
+// available to them (enrolment and module lock are re-checked).
+function loadOwnAttempt(req, res) {
+  const a = db.prepare("SELECT * FROM quiz_attempts WHERE id = ?").get(req.params.attemptId);
+  if (!a || a.student_id !== req.user.linkedStudentId) { res.status(404).json({ error: "المحاولة غير موجودة" }); return null; }
+  const r = quizEngine.studentQuizAccess(a.student_id, a.quiz_id);
+  if (r.status !== 200) { res.status(404).json({ error: "المحاولة غير موجودة" }); return null; }
+  return { attempt: quizEngine.finaliseIfExpired(a, r.quiz), quiz: r.quiz };
+}
+
+router.get("/attempts/:attemptId", (req, res) => {
+  const r = loadOwnAttempt(req, res);
+  if (!r) return;
+  res.json(quizEngine.attemptForStudent(r.attempt, r.quiz));
+});
+
+// Autosave while answering (e.g. after every change), so a dropped connection loses
+// nothing that was already sent.
+router.put("/attempts/:attemptId/answers", (req, res) => {
+  const r = loadOwnAttempt(req, res);
+  if (!r) return;
+  const out = quizEngine.saveAnswers(r.attempt, (req.body || {}).answers);
+  if (!out.ok) return res.status(out.status).json({ error: out.error });
+  res.json({ ok: true });
+});
+
+router.post("/attempts/:attemptId/submit", (req, res) => {
+  const r = loadOwnAttempt(req, res);
+  if (!r) return;
+  if (r.attempt.status !== "in_progress") {
+    return res.json({ alreadySubmitted: true, attempt: quizEngine.attemptResult(r.attempt, r.quiz) });
+  }
+  const answers = (req.body || {}).answers;
+  if (answers) {
+    const out = quizEngine.saveAnswers(r.attempt, answers);
+    if (!out.ok) return res.status(out.status).json({ error: out.error });
+  }
+  const done = quizEngine.finalise(r.attempt, r.quiz);
+  res.json({ alreadySubmitted: false, attempt: quizEngine.attemptResult(done, r.quiz) });
 });
 
 module.exports = router;

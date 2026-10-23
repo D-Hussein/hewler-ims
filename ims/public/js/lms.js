@@ -96,8 +96,12 @@ async function renderContentCourses(main) {
 async function renderCurriculumEditor(main, courseId) {
   let showArchived = false;
   async function draw() {
-    const c = await api(`/curriculum/courses/${courseId}${showArchived ? "?includeArchived=1" : ""}`);
+    const [c, quizzes] = await Promise.all([
+      api(`/curriculum/courses/${courseId}${showArchived ? "?includeArchived=1" : ""}`),
+      api(`/quizzes?courseId=${courseId}`),
+    ]);
     const activeModules = c.modules.filter((m) => !m.archived_at);
+    editorQuizzes = quizzes;
     main.innerHTML = `
       <a href="#/${CURRENT_USER.role === "teacher" ? "teacher-content" : "content"}" class="back-link">→ المحتوى التعليمي</a>
       <div class="section-header">
@@ -113,10 +117,22 @@ async function renderCurriculumEditor(main, courseId) {
           <button class="btn btn-primary" id="add-module">+ وحدة جديدة</button>
         </div>
       </div>
-      ${c.modules.length === 0 ? emptyState("لا توجد وحدات بعد", "ابدأ بإضافة وحدة، ثم أضف الدروس داخلها.") : c.modules.map((m) => moduleCardHTML(m, activeModules)).join("")}`;
+      ${c.modules.length === 0 ? emptyState("لا توجد وحدات بعد", "ابدأ بإضافة وحدة، ثم أضف الدروس داخلها.") : c.modules.map((m) => moduleCardHTML(m, activeModules)).join("")}
+      <div class="card lms-module"><div class="card-header-row"><h3>اختبارات عامة للكورس</h3><button class="btn btn-sm btn-outline add-quiz" data-module="">+ اختبار</button></div>
+        ${quizListHTML(quizzes.filter((q) => !q.module_id))}</div>`;
     bind(c, activeModules);
   }
 
+  let editorQuizzes = [];
+  function quizListHTML(list) {
+    if (!list.length) return '<div class="muted small lms-empty-row">لا توجد اختبارات</div>';
+    return `<div class="lms-lessons">${list.map((q) => `
+      <a class="lms-lesson lms-lesson-link" href="#/quiz/${q.id}">
+        <span class="lms-state">📝</span>
+        <div class="lms-lesson-main"><div class="strong">${esc(q.title)} ${contentStatusBadge(q.status)}${q.awaitingGrading ? `<span class="badge badge-warning fee-type-badge">${q.awaitingGrading} بانتظار التصحيح</span>` : ""}</div>
+          <div class="muted small">${q.questionCount} سؤال · النجاح ${q.pass_percent}% · ${q.max_attempts ? q.max_attempts + " محاولة" : "محاولات غير محدودة"}${q.time_limit_minutes ? " · " + q.time_limit_minutes + " د" : ""} · ${q.submittedCount} محاولة مسلّمة</div></div>
+      </a>`).join("")}</div>`;
+  }
   function moduleCardHTML(m, activeModules) {
     const idx = activeModules.findIndex((x) => x.id === m.id);
     const activeLessons = m.lessons.filter((l) => !l.archived_at);
@@ -129,6 +145,7 @@ async function renderCurriculumEditor(main, courseId) {
               <h3>${esc(m.title)} ${m.archived_at ? '<span class="badge badge-danger fee-type-badge">مؤرشفة</span>' : contentStatusBadge(m.status)}</h3>
               ${m.description ? `<div class="muted small">${esc(m.description)}</div>` : ""}
               ${m.release_at ? `<div class="muted small">🔒 تفتح في ${esc(fmtDateTime(m.release_at))}</div>` : ""}
+              ${m.prerequisite_quiz_id ? `<div class="muted small">🔒 تفتح بعد اجتياز: ${esc((editorQuizzes.find((q) => q.id === m.prerequisite_quiz_id) || {}).title || "اختبار")}</div>` : ""}
             </div>
           </div>
           <div class="lms-row-actions">
@@ -163,6 +180,8 @@ async function renderCurriculumEditor(main, courseId) {
           }).join("")}
           ${m.archived_at ? "" : `<button class="btn btn-sm btn-outline add-lesson" data-module="${m.id}">+ درس</button>`}
         </div>
+        ${m.archived_at ? "" : `<div class="lms-quiz-block"><div class="card-header-row"><span class="muted small strong">اختبارات الوحدة</span><button class="btn btn-sm btn-outline add-quiz" data-module="${m.id}">+ اختبار</button></div>
+          ${quizListHTML(editorQuizzes.filter((q) => q.module_id === m.id))}</div>`}
       </div>`;
   }
 
@@ -198,7 +217,8 @@ async function renderCurriculumEditor(main, courseId) {
     }
     on(".mod-up", (b) => moveModule(b.dataset.id, -1));
     on(".mod-down", (b) => moveModule(b.dataset.id, 1));
-    on(".mod-edit", (b) => openModuleForm(c.modules.find((m) => m.id == b.dataset.id), courseId, draw));
+    on(".mod-edit", (b) => openModuleForm(c.modules.find((m) => m.id == b.dataset.id), courseId, draw, editorQuizzes));
+    on(".add-quiz", (b) => openQuizForm(null, courseId, b.dataset.module ? Number(b.dataset.module) : null, activeModules, (id) => { location.hash = "#/quiz/" + id; }));
     on(".mod-archive", (b) => confirmDialog("أرشفة هذه الوحدة؟", "تختفي الوحدة ودروسها عن الطلاب، مع الاحتفاظ بكل سجلات التقدم والنتائج. يمكن استعادتها لاحقًا.", async () => { await post(`/curriculum/modules/${b.dataset.id}/archive`); draw(); }, { confirmLabel: "أرشفة" }));
     on(".mod-restore", async (b) => { await post(`/curriculum/modules/${b.dataset.id}/restore`); draw(); });
     on(".add-lesson", (b) => openLessonForm(null, b.dataset.module, activeModules, draw));
@@ -218,8 +238,9 @@ async function renderCurriculumEditor(main, courseId) {
   await draw();
 }
 
-function openModuleForm(m, courseId, onSaved) {
+function openModuleForm(m, courseId, onSaved, quizzes) {
   m = m || {};
+  const gateOptions = (quizzes || []).filter((q) => q.module_id !== m.id);
   openModal(m.id ? "تعديل الوحدة" : "وحدة جديدة", `
     <div class="field"><label>عنوان الوحدة *</label><input id="f-title" maxlength="200" value="${esc(m.title || "")}" placeholder="مثال: الوحدة الأولى — الأساسيات" /></div>
     <div class="field"><label>الوصف</label><textarea id="f-desc" maxlength="5000">${esc(m.description || "")}</textarea></div>
@@ -228,12 +249,15 @@ function openModuleForm(m, courseId, onSaved) {
         <option value="draft" ${m.status !== "published" ? "selected" : ""}>مسودة</option>
         <option value="published" ${m.status === "published" ? "selected" : ""}>منشورة</option></select></div>
       <div class="field"><label>تفتح الوحدة في (اختياري)</label><input type="datetime-local" id="f-release" value="${toLocalInput(m.release_at)}" /></div>
+      ${m.id ? `<div class="field"><label>تفتح بعد اجتياز اختبار (اختياري)</label><select id="f-gate"><option value="">— لا يوجد —</option>
+        ${gateOptions.map((q) => `<option value="${q.id}" ${m.prerequisite_quiz_id === q.id ? "selected" : ""}>${esc(q.title)}</option>`).join("")}</select></div>` : ""}
     </div>
     <div id="form-error" class="error-text hidden"></div>
     <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إلغاء</button><button class="btn btn-primary" id="save-btn">حفظ</button></div>`, 540);
   document.getElementById("cancel-btn").addEventListener("click", closeModal);
   document.getElementById("save-btn").addEventListener("click", async (e) => {
     const payload = { title: val("f-title"), description: val("f-desc"), status: val("f-status"), releaseAt: fromLocalInput(val("f-release")) };
+    if (document.getElementById("f-gate")) payload.prerequisiteQuizId = val("f-gate") ? Number(val("f-gate")) : null;
     if (!payload.title) return showFormError("عنوان الوحدة مطلوب");
     e.target.disabled = true;
     try {
@@ -612,8 +636,9 @@ async function renderStudentCourse(main, courseId) {
           <div class="lms-lesson is-locked" aria-disabled="true">
             <span class="lms-state">🔒</span>
             <div class="lms-lesson-main"><div class="strong">${esc(l.title)}</div><div class="muted small">${lockText(l.lock)}</div></div>
-          </div>`).join("")}</div>
-      </div>`).join("")}`;
+          </div>`).join("")}${(m.quizzes || []).map(quizRowHTML).join("")}</div>
+      </div>`).join("")}
+    ${c.quizzes && c.quizzes.length ? `<div class="card lms-module"><h3>اختبارات الكورس</h3><div class="lms-lessons">${c.quizzes.map(quizRowHTML).join("")}</div></div>` : ""}`;
 }
 
 async function renderStudentLesson(main, lessonId) {
@@ -701,4 +726,336 @@ async function loadStudentOnlineProgress(studentId) {
       <span class="muted small">${c.completedLessons}/${c.totalLessons} درس${c.lastActivityAt ? " · آخر نشاط " + esc(fmtDateTime(c.lastActivityAt)) : ""}</span></div>
       ${progressBarHTML(c.percent)}</div>`).join("")}</div>`;
   } catch (e) { /* the profile itself is unaffected */ }
+}
+
+/* ============================== QUIZZES: AUTHORING & GRADING ============================== */
+const QUESTION_TYPE_LABELS = { mcq: "اختيار من متعدد", true_false: "صح أو خطأ", text: "إجابة نصية (تصحيح يدوي)" };
+const ATTEMPT_STATUS_LABELS = { in_progress: "جارية", submitted: "بانتظار التصحيح", graded: "مصحّحة" };
+
+function openQuizForm(q, courseId, moduleId, modules, onSaved) {
+  q = q || {};
+  const mod = q.id ? q.module_id : moduleId;
+  openModal(q.id ? "إعدادات الاختبار" : "اختبار جديد", `
+    <div class="field"><label>عنوان الاختبار *</label><input id="f-title" maxlength="200" value="${esc(q.title || "")}" /></div>
+    <div class="field"><label>التعليمات</label><textarea id="f-desc" maxlength="5000">${esc(q.description || "")}</textarea></div>
+    <div class="form-grid-2">
+      <div class="field"><label>الوحدة</label><select id="f-module"><option value="">اختبار عام للكورس</option>
+        ${modules.map((m) => `<option value="${m.id}" ${mod === m.id ? "selected" : ""}>${esc(m.title)}</option>`).join("")}</select></div>
+      <div class="field"><label>نسبة النجاح %</label><input type="number" min="0" max="100" id="f-pass" value="${q.pass_percent ?? 50}" /></div>
+      <div class="field"><label>عدد المحاولات (0 = غير محدود)</label><input type="number" min="0" max="50" id="f-attempts" value="${q.max_attempts ?? 1}" /></div>
+      <div class="field"><label>المدة بالدقائق (فارغ = بلا حد)</label><input type="number" min="1" max="600" id="f-time" value="${q.time_limit_minutes ?? ""}" /></div>
+      <div class="field"><label>عرض الإجابات الصحيحة</label><select id="f-show">
+        <option value="after_submit" ${q.show_answers !== "never" ? "selected" : ""}>بعد تسليم المحاولة</option>
+        <option value="never" ${q.show_answers === "never" ? "selected" : ""}>لا تُعرض أبدًا</option></select></div>
+      <div class="field"><label>حالة النشر</label><select id="f-status">
+        <option value="draft" ${q.status !== "published" ? "selected" : ""}>مسودة</option>
+        <option value="published" ${q.status === "published" ? "selected" : ""}>منشور</option></select></div>
+    </div>
+    <label class="check-line"><input type="checkbox" id="f-required" ${q.required === 0 ? "" : "checked"} /> <span>اجتيازه شرط لإكمال الكورس</span></label>
+    <div id="form-error" class="error-text hidden"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إلغاء</button><button class="btn btn-primary" id="save-btn">حفظ</button></div>`, 600);
+  document.getElementById("cancel-btn").addEventListener("click", closeModal);
+  document.getElementById("save-btn").addEventListener("click", async (e) => {
+    const payload = {
+      title: val("f-title"), description: val("f-desc"), moduleId: val("f-module") ? Number(val("f-module")) : null,
+      passPercent: Number(val("f-pass")), maxAttempts: Number(val("f-attempts")), timeLimitMinutes: val("f-time") === "" ? null : Number(val("f-time")),
+      showAnswers: val("f-show"), status: val("f-status"), required: document.getElementById("f-required").checked,
+    };
+    if (!payload.title) return showFormError("عنوان الاختبار مطلوب");
+    e.target.disabled = true;
+    try {
+      if (q.id) { await api(`/quizzes/${q.id}`, { method: "PUT", body: JSON.stringify(payload) }); closeModal(); onSaved(q.id); }
+      else { const r = await api("/quizzes", { method: "POST", body: JSON.stringify({ ...payload, courseId }) }); closeModal(); onSaved(r.id); }
+    } catch (err) { e.target.disabled = false; showFormError(err.message); }
+  });
+}
+
+function openQuestionForm(quizId, qq, onSaved) {
+  qq = qq || { type: "mcq", options: ["", ""], points: 1 };
+  openModal(qq.id ? "تعديل السؤال" : "سؤال جديد", `
+    <div class="form-grid-2">
+      <div class="field"><label>نوع السؤال</label><select id="f-type" ${qq.id ? "disabled" : ""}>
+        ${Object.entries(QUESTION_TYPE_LABELS).map(([k, v]) => `<option value="${k}" ${qq.type === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+      <div class="field"><label>الدرجة</label><input type="number" min="0.5" max="100" step="0.5" id="f-points" value="${qq.points}" /></div>
+    </div>
+    <div class="field"><label>نص السؤال *</label><textarea id="f-prompt" maxlength="2000">${esc(qq.prompt || "")}</textarea></div>
+    <div id="q-type-fields"></div>
+    <div id="form-error" class="error-text hidden"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إلغاء</button><button class="btn btn-primary" id="save-btn">حفظ السؤال</button></div>`, 600);
+  let options = (qq.options && qq.options.length ? qq.options : ["", ""]).slice();
+  let correct = qq.correct;
+  const typeSel = document.getElementById("f-type");
+  function drawFields() {
+    const box = document.getElementById("q-type-fields");
+    const t = typeSel.value;
+    if (t === "mcq") {
+      box.innerHTML = `<div class="field"><label>الخيارات (حدد الإجابة الصحيحة)</label>${options.map((o, i) => `
+        <div class="lms-option-row"><input type="radio" name="f-correct" value="${i}" ${correct === i ? "checked" : ""} aria-label="الإجابة الصحيحة" />
+        <input class="opt-text" data-i="${i}" maxlength="500" value="${esc(o)}" placeholder="الخيار ${i + 1}" />
+        ${options.length > 2 ? `<button class="icon-btn opt-del" data-i="${i}" aria-label="حذف الخيار">✕</button>` : ""}</div>`).join("")}
+        ${options.length < 8 ? '<button class="btn btn-sm btn-ghost" id="opt-add">+ خيار</button>' : ""}</div>`;
+      box.querySelectorAll(".opt-text").forEach((inp) => inp.addEventListener("input", () => { options[inp.dataset.i] = inp.value; }));
+      box.querySelectorAll("input[name=f-correct]").forEach((r) => r.addEventListener("change", () => { correct = Number(r.value); }));
+      box.querySelectorAll(".opt-del").forEach((b) => b.addEventListener("click", () => { options.splice(Number(b.dataset.i), 1); if (correct === Number(b.dataset.i)) correct = undefined; else if (correct > Number(b.dataset.i)) correct--; drawFields(); }));
+      const add = document.getElementById("opt-add");
+      if (add) add.addEventListener("click", () => { options.push(""); drawFields(); });
+    } else if (t === "true_false") {
+      box.innerHTML = `<div class="field"><label>الإجابة الصحيحة</label><div class="lms-tf">
+        <label class="check-line"><input type="radio" name="f-tf" value="true" ${correct === true ? "checked" : ""} /> <span>صح</span></label>
+        <label class="check-line"><input type="radio" name="f-tf" value="false" ${correct === false ? "checked" : ""} /> <span>خطأ</span></label></div></div>`;
+      box.querySelectorAll("input[name=f-tf]").forEach((r) => r.addEventListener("change", () => { correct = r.value === "true"; }));
+    } else {
+      box.innerHTML = '<div class="field-hint">يكتب الطالب إجابة نصية، ويصححها المعلم يدويًا من قائمة المحاولات.</div>';
+    }
+  }
+  typeSel.addEventListener("change", () => { correct = undefined; drawFields(); });
+  drawFields();
+  document.getElementById("cancel-btn").addEventListener("click", closeModal);
+  document.getElementById("save-btn").addEventListener("click", async (e) => {
+    const payload = { type: typeSel.value, prompt: val("f-prompt"), points: Number(val("f-points")) };
+    if (payload.type === "mcq") { payload.options = options.map((o) => o.trim()); payload.correct = correct; }
+    if (payload.type === "true_false") payload.correct = correct;
+    e.target.disabled = true;
+    try {
+      if (qq.id) await api(`/quizzes/questions/${qq.id}`, { method: "PUT", body: JSON.stringify(payload) });
+      else await api(`/quizzes/${quizId}/questions`, { method: "POST", body: JSON.stringify(payload) });
+      closeModal(); onSaved();
+    } catch (err) { e.target.disabled = false; showFormError(err.message); }
+  });
+}
+
+async function renderQuizEditor(main, quizId) {
+  const [q, attempts] = await Promise.all([api(`/quizzes/${quizId}`), api(`/quizzes/${quizId}/attempts`)]);
+  const course = await api(`/curriculum/courses/${q.course_id}`);
+  const modules = course.modules.filter((m) => !m.archived_at);
+  const active = q.questions.filter((x) => !x.archivedAt);
+  const maxScore = active.reduce((s, x) => s + x.points, 0);
+  const answerText = (x) => x.type === "mcq" ? (x.options[x.correct] ?? "—") : x.type === "true_false" ? (x.correct ? "صح" : "خطأ") : "تصحيح يدوي";
+  main.innerHTML = `
+    <a href="#/curriculum/${q.course_id}" class="back-link">→ ${esc(course.name)}</a>
+    <div class="section-header">
+      <div><div class="eyebrow">اختبار ${q.module_id ? "· " + esc((modules.find((m) => m.id === q.module_id) || {}).title || "") : "عام"}</div>
+        <h2>${esc(q.title)} ${contentStatusBadge(q.status)}${q.archived_at ? '<span class="badge badge-danger fee-type-badge">مؤرشف</span>' : ""}</h2>
+        <div class="muted small">النجاح ${q.pass_percent}% · ${q.max_attempts ? q.max_attempts + " محاولة" : "محاولات غير محدودة"}${q.time_limit_minutes ? " · " + q.time_limit_minutes + " دقيقة" : " · بلا حد زمني"} · ${active.length} سؤال (${maxScore} درجة)${q.required ? " · شرط لإكمال الكورس" : ""}</div></div>
+      <div class="actions">
+        <button class="btn btn-outline" id="quiz-settings">⚙ الإعدادات</button>
+        ${q.archived_at ? '<button class="btn btn-outline" id="quiz-restore">استعادة</button>' : '<button class="btn btn-ghost" id="quiz-archive">🗄 أرشفة</button>'}
+        <button class="btn btn-primary" id="add-question">+ سؤال</button>
+      </div>
+    </div>
+    ${q.hasAttempts ? '<div class="field-hint" style="margin-bottom:10px">لهذا الاختبار محاولات: الأسئلة التي ظهرت في محاولات لا تُعدّل (أرشفها وأضف بديلًا) حتى لا تتغير نتائج سابقة.</div>' : ""}
+    <div class="card">
+      <h3>الأسئلة</h3>
+      ${q.questions.length === 0 ? emptyState("لا توجد أسئلة بعد") : `<div class="lms-lessons">${q.questions.map((x, i) => `
+        <div class="lms-lesson ${x.archivedAt ? "is-archived" : ""}">
+          <span class="lms-pos mono">${x.archivedAt ? "—" : String(i + 1).padStart(2, "0")}</span>
+          <div class="lms-lesson-main"><div class="strong">${esc(x.prompt)}</div>
+            <div class="muted small">${QUESTION_TYPE_LABELS[x.type]} · ${x.points} درجة · الإجابة: ${esc(answerText(x))}${x.locked ? " · 🔒 مستخدم في محاولات" : ""}</div></div>
+          <div class="lms-row-actions">${x.archivedAt ? `<button class="btn btn-sm btn-outline q-restore" data-id="${x.id}">استعادة</button>` : `
+            ${x.locked ? "" : `<button class="icon-btn q-edit" data-id="${x.id}" aria-label="تعديل">✎</button>`}
+            <button class="icon-btn q-archive" data-id="${x.id}" aria-label="أرشفة">🗄</button>`}</div>
+        </div>`).join("")}</div>`}
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>المحاولات (${attempts.length})</h3>
+      ${attempts.length === 0 ? emptyState("لا توجد محاولات بعد") : `<div class="lms-lessons">${attempts.map((a) => `
+        <div class="lms-lesson">
+          <div class="lms-lesson-main"><div class="strong">${esc(a.studentName)} <span class="muted small">محاولة ${a.attemptNo}</span>
+            <span class="badge ${a.status === "submitted" ? "badge-warning" : a.status === "graded" ? (a.passed ? "badge-success" : "badge-danger") : "badge-muted"} fee-type-badge">${a.status === "graded" ? (a.passed ? "ناجح" : "راسب") : ATTEMPT_STATUS_LABELS[a.status]}</span></div>
+            <div class="muted small">${a.submittedAt ? esc(fmtDateTime(a.submittedAt)) : "لم تُسلّم بعد"}${a.status === "graded" ? ` · ${a.score}/${a.maxScore} (${a.percent}%)` : ""}</div></div>
+          ${a.status !== "in_progress" ? `<button class="btn btn-sm btn-outline att-open" data-id="${a.id}">${a.status === "submitted" ? "تصحيح" : "عرض / إعادة تصحيح"}</button>` : ""}
+        </div>`).join("")}</div>`}
+    </div>`;
+  const redraw = () => renderQuizEditor(main, quizId);
+  const guard = (fn) => async () => { try { await fn(); } catch (e) { alert(e.message); } };
+  document.getElementById("quiz-settings").addEventListener("click", () => openQuizForm(q, q.course_id, q.module_id, modules, redraw));
+  document.getElementById("add-question").addEventListener("click", () => openQuestionForm(q.id, null, redraw));
+  const arch = document.getElementById("quiz-archive");
+  if (arch) arch.addEventListener("click", () => confirmDialog("أرشفة هذا الاختبار؟", "يختفي عن الطلاب مع الاحتفاظ بكل المحاولات والنتائج. الوحدات التي تشترط اجتيازه ستُفتح.", async () => { await api(`/quizzes/${q.id}/archive`, { method: "POST" }); redraw(); }, { confirmLabel: "أرشفة" }));
+  const rest = document.getElementById("quiz-restore");
+  if (rest) rest.addEventListener("click", guard(async () => { await api(`/quizzes/${q.id}/restore`, { method: "POST" }); redraw(); }));
+  main.querySelectorAll(".q-edit").forEach((b) => b.addEventListener("click", () => openQuestionForm(q.id, q.questions.find((x) => x.id == b.dataset.id), redraw)));
+  main.querySelectorAll(".q-archive").forEach((b) => b.addEventListener("click", guard(async () => { await api(`/quizzes/questions/${b.dataset.id}/archive`, { method: "POST" }); redraw(); })));
+  main.querySelectorAll(".q-restore").forEach((b) => b.addEventListener("click", guard(async () => { await api(`/quizzes/questions/${b.dataset.id}/restore`, { method: "POST" }); redraw(); })));
+  main.querySelectorAll(".att-open").forEach((b) => b.addEventListener("click", () => openGradingModal(b.dataset.id, redraw)));
+}
+
+function answerLabel(x, value) {
+  if (value === null || value === undefined) return "— لم يُجب —";
+  if (x.type === "mcq") return x.options[value] ?? "—";
+  if (x.type === "true_false") return value ? "صح" : "خطأ";
+  return value;
+}
+
+async function openGradingModal(attemptId, onSaved) {
+  const a = await api(`/quizzes/attempts/${attemptId}`);
+  openModal(`${a.studentName} · محاولة ${a.attempt_no}`, `
+    <div class="muted small" style="margin-bottom:10px">${a.status === "graded" ? `النتيجة: ${a.score}/${a.max_score} (${a.percent}%) — ${a.passed ? "ناجح" : "راسب"}` : "بانتظار تصحيح الأسئلة النصية"} · نسبة النجاح ${a.quiz.passPercent}%</div>
+    ${a.questions.map((x, i) => `
+      <div class="mini-row">
+        <div class="strong">${i + 1}. ${esc(x.prompt)} <span class="muted small">(${x.points} درجة)</span></div>
+        <div class="lms-answer ${x.type === "text" ? "" : x.isCorrect ? "is-right" : "is-wrong"}">${esc(answerLabel(x, x.answer)).replace(/\n/g, "<br>")}</div>
+        ${x.type === "text" ? `
+          <div class="form-grid-2">
+            <div class="field"><label>الدرجة (من ${x.points})</label><input type="number" min="0" max="${x.points}" step="0.5" class="g-points" data-q="${x.id}" value="${x.pointsAwarded ?? ""}" /></div>
+            <div class="field"><label>ملاحظة للطالب</label><input class="g-feedback" data-q="${x.id}" maxlength="2000" value="${esc(x.feedback || "")}" /></div>
+          </div>` : `<div class="muted small">${x.isCorrect ? "✓ صحيحة" : "✗ خاطئة — الصحيح: " + esc(answerLabel(x, x.correct))}</div>`}
+      </div>`).join("")}
+    <div id="form-error" class="error-text hidden"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إغلاق</button>
+      ${a.questions.some((x) => x.type === "text") ? '<button class="btn btn-primary" id="save-grades">حفظ التصحيح</button>' : ""}</div>`, 680);
+  document.getElementById("cancel-btn").addEventListener("click", closeModal);
+  const save = document.getElementById("save-grades");
+  if (save) save.addEventListener("click", async () => {
+    const grades = {};
+    let missing = false;
+    document.querySelectorAll(".g-points").forEach((inp) => {
+      if (inp.value === "") { missing = true; return; }
+      grades[inp.dataset.q] = { points: Number(inp.value), feedback: document.querySelector(`.g-feedback[data-q="${inp.dataset.q}"]`).value };
+    });
+    if (missing) return showFormError("أدخل درجة لكل سؤال نصي");
+    save.disabled = true;
+    try { await api(`/quizzes/attempts/${attemptId}/grade`, { method: "POST", body: JSON.stringify({ grades }) }); closeModal(); onSaved(); }
+    catch (e) { save.disabled = false; showFormError(e.message); }
+  });
+}
+
+/* ============================== QUIZZES: STUDENT ============================== */
+function quizRowHTML(q) {
+  const state = q.passed ? "✅" : q.locked ? "🔒" : "📝";
+  const sub = q.locked ? "مقفل مع الوحدة"
+    : q.passed ? `ناجح${q.bestPercent !== null ? " · " + q.bestPercent + "%" : ""}`
+      : q.awaitingGrading ? "بانتظار التصحيح"
+        : q.attemptsLeft === 0 ? "انتهت المحاولات"
+          : `النجاح ${q.passPercent}% · ${q.attemptsLeft === null ? "محاولات غير محدودة" : "متبقي " + q.attemptsLeft + " محاولة"}${q.bestPercent !== null ? " · أفضل نتيجة " + q.bestPercent + "%" : ""}`;
+  const inner = `<span class="lms-state">${state}</span><div class="lms-lesson-main"><div class="strong">${esc(q.title)}</div><div class="muted small">${sub}</div></div>`;
+  return q.locked ? `<div class="lms-lesson is-locked">${inner}</div>` : `<a class="lms-lesson lms-lesson-link" href="#/take/${q.id}">${inner}</a>`;
+}
+
+async function renderStudentQuiz(main, quizId) {
+  let q;
+  try { q = await api(`/learn/quizzes/${quizId}`); }
+  catch (e) {
+    if (e.isAuth) throw e;
+    main.innerHTML = `<a href="#/learn" class="back-link">→ دروسي</a>${emptyState(e.body && e.body.lock ? "🔒 هذا الاختبار مقفل حاليًا" : "الاختبار غير متاح", (e.body && e.body.lock && e.body.lock.reason) || e.message)}`;
+    return;
+  }
+  if (q.inProgressAttemptId) return renderAttempt(main, q, await api(`/learn/attempts/${q.inProgressAttemptId}`));
+  const canStart = !q.passed && (q.attemptsLeft === null || q.attemptsLeft > 0) && q.questionCount > 0;
+  main.innerHTML = `
+    <a href="#/learn/${q.courseId}" class="back-link">→ العودة إلى الكورس</a>
+    <div class="eyebrow">اختبار</div><h2>${esc(q.title)}</h2>
+    ${q.description ? `<div class="card lms-lesson-desc">${esc(q.description).replace(/\n/g, "<br>")}</div>` : ""}
+    <div class="stat-grid">
+      ${statCard("عدد الأسئلة", q.questionCount)}
+      ${statCard("نسبة النجاح", q.passPercent + "%")}
+      ${statCard("المدة", q.timeLimitMinutes ? q.timeLimitMinutes + " دقيقة" : "بلا حد")}
+      ${statCard("المحاولات المتبقية", q.attemptsLeft === null ? "∞" : q.attemptsLeft)}
+    </div>
+    ${q.passed ? '<div class="fee-banner fee-banner-success"><div class="fee-banner-msg">✅ اجتزت هذا الاختبار</div></div>' : ""}
+    ${q.awaitingGrading ? '<div class="fee-banner fee-banner-warning"><div class="fee-banner-msg">محاولتك بانتظار تصحيح المعلم</div></div>' : ""}
+    ${canStart ? `<div class="lms-lesson-actions"><button class="btn btn-primary" id="start-btn">${q.attemptsUsed ? "بدء محاولة جديدة" : "ابدأ الاختبار"}</button>
+      ${q.timeLimitMinutes ? `<div class="field-hint">يبدأ العدّ التنازلي فور البدء، ويُسلَّم الاختبار تلقائيًا عند انتهاء الوقت.</div>` : ""}</div>` : ""}
+    ${q.attempts.length ? `<div class="card"><h3>محاولاتك</h3><div class="lms-lessons">${q.attempts.map((a) => `
+      <div class="lms-lesson"><div class="lms-lesson-main"><div class="strong">محاولة ${a.attemptNo}</div>
+        <div class="muted small">${a.status === "graded" ? `${a.percent}% — ${a.passed ? "ناجح" : "راسب"}` : ATTEMPT_STATUS_LABELS[a.status]}${a.submittedAt ? " · " + esc(fmtDateTime(a.submittedAt)) : ""}</div></div>
+        ${a.status !== "in_progress" ? `<button class="btn btn-sm btn-outline view-attempt" data-id="${a.id}">عرض</button>` : ""}</div>`).join("")}</div></div>` : ""}`;
+  const start = document.getElementById("start-btn");
+  if (start) start.addEventListener("click", async () => {
+    start.disabled = true;
+    try { const r = await api(`/learn/quizzes/${q.id}/start`, { method: "POST" }); renderAttempt(main, q, r.attempt); }
+    catch (e) { start.disabled = false; alert(e.message); }
+  });
+  main.querySelectorAll(".view-attempt").forEach((b) => b.addEventListener("click", async () => {
+    renderAttemptResult(main, q, await api(`/learn/attempts/${b.dataset.id}`));
+  }));
+}
+
+function renderAttempt(main, quiz, attempt) {
+  if (attempt.status !== "in_progress") return renderAttemptResult(main, quiz, attempt);
+  const answers = {};
+  attempt.questions.forEach((x) => { answers[x.id] = x.answer; });
+  // Countdown follows the SERVER's clock: the offset between server and device is
+  // measured once, so a wrong phone clock cannot extend (or cut) the time.
+  const skew = Date.parse(attempt.serverNow) - Date.now();
+  const deadline = attempt.deadlineAt ? Date.parse(attempt.deadlineAt) : null;
+  main.innerHTML = `
+    <div class="lms-quiz-head">
+      <div><div class="eyebrow">محاولة ${attempt.attemptNo}</div><h2>${esc(quiz.title)}</h2></div>
+      ${deadline ? '<div class="lms-timer mono" id="timer" aria-live="polite"></div>' : ""}
+    </div>
+    <div id="save-state" class="muted small" aria-live="polite"></div>
+    <form id="quiz-form">${attempt.questions.map((x, i) => `
+      <fieldset class="card lms-question">
+        <legend class="strong">${i + 1}. ${esc(x.prompt)} <span class="muted small">(${x.points} درجة)</span></legend>
+        ${x.type === "text" ? `<textarea class="ans-text" data-q="${x.id}" maxlength="5000" rows="4">${esc(x.answer || "")}</textarea>` :
+          x.options.map((o, oi) => {
+            const value = x.type === "true_false" ? (oi === 0) : oi;
+            const checked = x.answer === value;
+            return `<label class="lms-choice"><input type="radio" name="q${x.id}" data-q="${x.id}" data-type="${x.type}" value="${x.type === "true_false" ? String(value) : oi}" ${checked ? "checked" : ""} /> <span>${esc(o)}</span></label>`;
+          }).join("")}
+      </fieldset>`).join("")}
+      <button type="submit" class="btn btn-primary" id="submit-btn">تسليم الاختبار</button>
+    </form>`;
+  const saveState = document.getElementById("save-state");
+  let pending = {}; let timer = null; let closed = false;
+  async function flush() {
+    timer = null;
+    const body = pending; pending = {};
+    if (!Object.keys(body).length) return;
+    try { await api(`/learn/attempts/${attempt.id}/answers`, { method: "PUT", body: JSON.stringify({ answers: body }) }); saveState.textContent = "✓ تم حفظ إجاباتك"; }
+    catch (e) { Object.assign(pending, body, pending); saveState.textContent = "⚠ تعذّر الحفظ — سيُعاد المحاولة تلقائيًا"; }
+  }
+  const queue = (qid, value) => { answers[qid] = value; pending[qid] = value; saveState.textContent = "جارٍ الحفظ…"; clearTimeout(timer); timer = setTimeout(flush, 700); };
+  main.querySelectorAll("input[type=radio]").forEach((r) => r.addEventListener("change", () => {
+    queue(r.dataset.q, r.dataset.type === "true_false" ? r.value === "true" : Number(r.value));
+  }));
+  main.querySelectorAll(".ans-text").forEach((t) => t.addEventListener("input", () => queue(t.dataset.q, t.value)));
+  async function submit(auto) {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    document.getElementById("submit-btn").disabled = true;
+    try {
+      const r = await api(`/learn/attempts/${attempt.id}/submit`, { method: "POST", body: JSON.stringify({ answers }) });
+      clearInterval(tick);
+      renderAttemptResult(main, quiz, r.attempt, auto);
+    } catch (e) { closed = false; document.getElementById("submit-btn").disabled = false; alert(e.message); }
+  }
+  document.getElementById("quiz-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const unanswered = attempt.questions.filter((x) => answers[x.id] === null || answers[x.id] === undefined || answers[x.id] === "").length;
+    confirmDialog("تسليم الاختبار؟", unanswered ? `هناك ${unanswered} سؤال بدون إجابة. لا يمكن تعديل الإجابات بعد التسليم.` : "لا يمكن تعديل الإجابات بعد التسليم.", () => submit(false), { confirmLabel: "تسليم", danger: false });
+  });
+  const timerEl = document.getElementById("timer");
+  const tick = setInterval(() => {
+    if (!document.body.contains(main.querySelector("#quiz-form"))) return clearInterval(tick);
+    if (Object.keys(pending).length && !timer) flush();
+    if (!deadline || !timerEl) return;
+    const left = Math.max(0, deadline - (Date.now() + skew));
+    const m = Math.floor(left / 60000); const s = Math.floor((left % 60000) / 1000);
+    timerEl.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    timerEl.classList.toggle("is-low", left < 60000);
+    if (left <= 0) { clearInterval(tick); submit(true); }
+  }, 1000);
+}
+
+function renderAttemptResult(main, quiz, a, auto) {
+  main.innerHTML = `
+    <a href="#/take/${quiz.id}" class="back-link">→ ${esc(quiz.title)}</a>
+    <h2>نتيجة المحاولة ${a.attemptNo}</h2>
+    ${auto ? '<div class="field-hint">انتهى الوقت وسُلّمت المحاولة تلقائيًا بالإجابات المحفوظة.</div>' : ""}
+    ${a.status === "graded" ? `<div class="fee-banner ${a.passed ? "fee-banner-success" : "fee-banner-danger"}" style="margin:12px 0">
+        <div class="fee-banner-msg">${a.passed ? "✅ ناجح" : "✗ لم تجتز الاختبار"} — ${a.percent}%</div>
+        <div class="fee-banner-total">الدرجة ${a.score} من ${a.maxScore}</div></div>`
+      : '<div class="fee-banner fee-banner-warning" style="margin:12px 0"><div class="fee-banner-msg">سُلّمت المحاولة — بانتظار تصحيح المعلم للأسئلة النصية</div></div>'}
+    ${(a.questions || []).map((x, i) => `
+      <div class="card lms-question">
+        <div class="strong">${i + 1}. ${esc(x.prompt)}</div>
+        <div class="lms-answer ${x.isCorrect === null ? "" : x.isCorrect ? "is-right" : "is-wrong"}">إجابتك: ${esc(answerLabel(x, x.answer)).replace(/\n/g, "<br>")}</div>
+        ${x.correct !== undefined && x.isCorrect === false ? `<div class="muted small">الإجابة الصحيحة: ${esc(answerLabel(x, x.correct))}</div>` : ""}
+        ${x.pointsAwarded !== null ? `<div class="muted small">${x.pointsAwarded} / ${x.points}</div>` : '<div class="muted small">بانتظار التصحيح</div>'}
+        ${x.feedback ? `<div class="notes-box">${esc(x.feedback)}</div>` : ""}
+      </div>`).join("")}
+    <a class="btn btn-outline" href="#/take/${quiz.id}">العودة إلى الاختبار</a>`;
 }

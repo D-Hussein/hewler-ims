@@ -75,6 +75,12 @@ function parseModule(b, current) {
     description: () => (has("description") ? text(b.description, { field: "الوصف", max: LIMITS.description }) : { ok: true, value: cur.description || null }),
     status: () => (has("status") ? oneOf(b.status, CONTENT_STATUSES, "حالة النشر", "draft") : { ok: true, value: cur.status || "draft" }),
     releaseAt: () => (has("releaseAt") ? instant(b.releaseAt, "موعد فتح الوحدة") : { ok: true, value: cur.release_at || null }),
+    prerequisiteQuizId: () => {
+      if (!has("prerequisiteQuizId")) return { ok: true, value: cur.prerequisite_quiz_id || null };
+      if (b.prerequisiteQuizId === null || b.prerequisiteQuizId === "") return { ok: true, value: null };
+      const n = Number(b.prerequisiteQuizId);
+      return Number.isInteger(n) && n > 0 ? { ok: true, value: n } : { ok: false, error: "الاختبار المطلوب غير صالح" };
+    },
   });
 }
 

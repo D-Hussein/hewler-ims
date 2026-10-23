@@ -62,3 +62,24 @@
 .lms-lesson-nav .btn { max-width: 100%; white-space: normal; text-align: start; }
 .lms-video-pending { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }
 .lms-nowrap { white-space: nowrap; flex-shrink: 0; }
+
+/* ---------- Quizzes ---------- */
+.lms-quiz-block { margin-top: 14px; border-top: 1px dashed var(--border); padding-top: 10px; }
+.lms-option-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+#modal-root .lms-option-row input[type=radio] { width: 18px; height: 18px; flex-shrink: 0; padding: 0; }
+.lms-tf { display: flex; gap: 18px; }
+#modal-root .lms-tf input[type=radio] { width: 16px; height: 16px; padding: 0; }
+.lms-answer { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--surface-alt); overflow-wrap: anywhere; }
+.lms-answer.is-right { background: var(--success-light); color: var(--success); }
+.lms-answer.is-wrong { background: var(--danger-light); color: var(--danger); }
+.lms-quiz-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; position: sticky; top: 0; background: var(--bg); padding: 6px 0; z-index: 5; }
+.lms-timer { font-size: 22px; font-weight: 700; background: var(--primary-dark); color: #fff; border-radius: 10px; padding: 6px 14px; }
+.lms-timer.is-low { background: var(--danger); }
+.lms-question { margin-bottom: 12px; border: 1px solid var(--border); }
+.lms-question legend { padding: 0 4px; overflow-wrap: anywhere; }
+.lms-question textarea { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--border); font-family: var(--font-body); font-size: 14.5px; }
+.lms-choice { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; margin-top: 8px; cursor: pointer; min-height: 44px; }
+.lms-choice:has(input:checked) { border-color: var(--accent); background: var(--accent-light); }
+.lms-choice input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); }
+.lms-question legend { float: inline-start; width: 100%; padding: 0; margin-bottom: 4px; }
+.lms-question legend + * { clear: both; }

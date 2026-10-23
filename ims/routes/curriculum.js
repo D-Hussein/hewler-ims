@@ -175,8 +175,15 @@ router.put("/modules/:id", (req, res) => {
   const current = db.prepare("SELECT * FROM course_modules WHERE id = ?").get(req.params.id);
   const p = parseModule(req.body || {}, current);
   if (!p.ok) return res.status(400).json({ error: p.error });
-  db.prepare("UPDATE course_modules SET title=?, description=?, status=?, release_at=?, updated_at=? WHERE id=?")
-    .run(p.values.title, p.values.description, p.values.status, p.values.releaseAt, nowInstant(), current.id);
+  // The gating quiz must belong to the same course and must not sit inside the module it
+  // unlocks (that module could then never be opened).
+  if (p.values.prerequisiteQuizId) {
+    const q = db.prepare("SELECT * FROM quizzes WHERE id = ?").get(p.values.prerequisiteQuizId);
+    if (!q || q.course_id !== current.course_id || q.archived_at) return res.status(400).json({ error: "الاختبار المطلوب غير موجود في هذا الكورس" });
+    if (q.module_id === current.id) return res.status(400).json({ error: "لا يمكن أن تشترط الوحدة اجتياز اختبار موجود داخلها" });
+  }
+  db.prepare("UPDATE course_modules SET title=?, description=?, status=?, release_at=?, prerequisite_quiz_id=?, updated_at=? WHERE id=?")
+    .run(p.values.title, p.values.description, p.values.status, p.values.releaseAt, p.values.prerequisiteQuizId, nowInstant(), current.id);
   res.json({ ok: true });
 });
 

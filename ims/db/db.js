@@ -442,6 +442,77 @@ function initDb() {
     CREATE INDEX IF NOT EXISTS idx_lesson_progress_lesson ON lesson_progress(lesson_id);
   `);
 
+  // --- LMS phase 7: online quizzes (separate from the existing offline `exams` grid).
+  // Correct answers live only in quiz_questions.correct_json and are never sent to a
+  // student before their attempt is submitted (and then only if the quiz allows it).
+  // An attempt's question set is fixed when it starts (one quiz_answers row per
+  // question), so later edits to the quiz never change an attempt already taken. ---
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS quizzes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course_id INTEGER NOT NULL REFERENCES courses(id),
+      module_id INTEGER REFERENCES course_modules(id),
+      title TEXT NOT NULL,
+      description TEXT,
+      pass_percent REAL NOT NULL DEFAULT 50,
+      max_attempts INTEGER NOT NULL DEFAULT 1,
+      time_limit_minutes INTEGER,
+      show_answers TEXT NOT NULL DEFAULT 'after_submit',
+      required INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'draft',
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_quizzes_course ON quizzes(course_id);
+
+    CREATE TABLE IF NOT EXISTS quiz_questions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quiz_id INTEGER NOT NULL REFERENCES quizzes(id),
+      type TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      options_json TEXT,
+      correct_json TEXT,
+      points REAL NOT NULL DEFAULT 1,
+      position INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_quiz_questions_quiz ON quiz_questions(quiz_id, position);
+
+    CREATE TABLE IF NOT EXISTS quiz_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quiz_id INTEGER NOT NULL REFERENCES quizzes(id),
+      student_id INTEGER NOT NULL REFERENCES students(id),
+      attempt_no INTEGER NOT NULL,
+      started_at TEXT NOT NULL,
+      deadline_at TEXT,
+      submitted_at TEXT,
+      status TEXT NOT NULL DEFAULT 'in_progress',
+      score REAL,
+      max_score REAL,
+      percent REAL,
+      passed INTEGER,
+      graded_at TEXT,
+      UNIQUE(quiz_id, student_id, attempt_no)
+    );
+    CREATE INDEX IF NOT EXISTS idx_quiz_attempts_student ON quiz_attempts(student_id, quiz_id);
+
+    CREATE TABLE IF NOT EXISTS quiz_answers (
+      attempt_id INTEGER NOT NULL REFERENCES quiz_attempts(id),
+      question_id INTEGER NOT NULL REFERENCES quiz_questions(id),
+      position INTEGER NOT NULL DEFAULT 0,
+      answer_json TEXT,
+      is_correct INTEGER,
+      points_awarded REAL,
+      graded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      graded_at TEXT,
+      feedback TEXT,
+      PRIMARY KEY (attempt_id, question_id)
+    );
+  `);
+
   // NOTE: attendance records outside a student's enrollment window are NO LONGER
   // deleted automatically at startup. That cleanup used to run unconditionally on
   // every boot, which meant a perfectly normal correction to an enrollment date could
