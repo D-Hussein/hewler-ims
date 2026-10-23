@@ -7,6 +7,7 @@ const audit = require("../utils/audit");
 const { nowInstant } = require("../utils/clock");
 const access = require("../utils/lmsAccess");
 const quizEngine = require("../utils/quiz");
+const { notify, userOfStudent } = require("../utils/notify");
 
 const router = express.Router();
 const NOT_FOUND = { error: "الاختبار غير موجود" };
@@ -231,6 +232,12 @@ router.post("/attempts/:attemptId/grade", (req, res) => {
     summary: `${wasGraded ? "إعادة تصحيح" : "تصحيح"} محاولة في "${r.quiz.title}"`,
     before: { score: r.attempt.score, status: r.attempt.status }, after: { score: out.attempt.score, status: out.attempt.status, passed: out.attempt.passed },
   });
+  if (out.attempt.status === "graded") {
+    notify([userOfStudent(r.attempt.student_id)], {
+      type: "quiz.graded", title: `صُحّحت محاولتك في "${r.quiz.title}"`,
+      body: `النتيجة ${out.attempt.percent}% — ${out.attempt.passed ? "ناجح" : "لم تجتز"}`, link: `#/take/${r.quiz.id}`,
+    });
+  }
   res.json({ ok: true, status: out.attempt.status, score: out.attempt.score, percent: out.attempt.percent, passed: !!out.attempt.passed });
 });
 

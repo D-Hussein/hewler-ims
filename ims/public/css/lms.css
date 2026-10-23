@@ -83,3 +83,28 @@
 .lms-choice input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); }
 .lms-question legend { float: inline-start; width: 100%; padding: 0; margin-bottom: 4px; }
 .lms-question legend + * { clear: both; }
+
+/* ---------- Discussions ---------- */
+.lms-discussion { margin-top: 18px; }
+.lms-post-form textarea { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--border); font-family: var(--font-body); font-size: 14.5px; resize: vertical; }
+.lms-post-form-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0 14px; }
+.lms-post-form-row select { padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font-family: var(--font-body); }
+.lms-post-form-row .btn { margin-inline-start: auto; }
+.lms-thread { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+.lms-thread.is-pinned { border-color: var(--accent); background: #FFFCF4; }
+.lms-post-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-bottom: 4px; }
+.lms-post-head .fee-type-badge { margin-inline-start: 0; }
+.lms-post-body { line-height: 1.8; overflow-wrap: anywhere; white-space: normal; }
+.lms-post-actions { display: flex; gap: 12px; margin-top: 4px; }
+.lms-post-actions .link-btn { color: var(--primary); font-size: 12.5px; }
+.lms-replies { margin-top: 8px; padding-inline-start: 14px; border-inline-start: 2px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.lms-reply { background: var(--bg); border-radius: 10px; padding: 8px 10px; }
+.lms-reply-form { display: flex; gap: 6px; }
+.lms-reply-form input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border); font-family: var(--font-body); }
+
+/* ---------- Notifications ---------- */
+.lms-notif-btn { display: inline-flex; align-items: center; gap: 6px; }
+.lms-notif-count { background: var(--danger); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 6px; min-width: 18px; text-align: center; line-height: 18px; }
+.lms-notif { width: 100%; text-align: start; font: inherit; cursor: pointer; }
+.lms-notif .lms-lesson-main { display: flex; flex-direction: column; gap: 2px; }
+.lms-notif.is-unread { border-color: var(--primary); background: var(--surface); }

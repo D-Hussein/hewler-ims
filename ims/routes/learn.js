@@ -16,6 +16,8 @@ const attachments = require("../utils/attachments");
 const { nowInstant } = require("../utils/clock");
 const progress = require("../utils/lmsProgress");
 const quizEngine = require("../utils/quiz");
+const discussions = require("../utils/discussions");
+const { notify, teacherUsersForStudentCourse } = require("../utils/notify");
 
 const router = express.Router();
 router.use(requireAuth, requireRole("student"));
@@ -204,6 +206,81 @@ router.post("/attempts/:attemptId/submit", (req, res) => {
   }
   const done = quizEngine.finalise(r.attempt, r.quiz);
   res.json({ alreadySubmitted: false, attempt: quizEngine.attemptResult(done, r.quiz) });
+});
+
+// ---------- lesson discussions ----------
+
+function viewerOf(req) {
+  return { userId: req.user.id, role: "student", name: req.user.name, studentId: req.user.linkedStudentId, manager: false };
+}
+// Discussion follows lesson access exactly: no access to the lesson → no discussion.
+function openLesson(req, res, lessonId) {
+  const r = access.studentLessonAccess(req.user.linkedStudentId, lessonId);
+  if (r.status !== 200) { res.status(r.status === 403 ? 403 : 404).json(r.status === 403 ? { error: "هذا الدرس مقفل حاليًا" } : NOT_FOUND); return null; }
+  return r;
+}
+
+router.get("/lessons/:lessonId/posts", (req, res) => {
+  if (!openLesson(req, res, req.params.lessonId)) return;
+  res.json(discussions.listThreads(Number(req.params.lessonId), viewerOf(req)));
+});
+
+router.post("/lessons/:lessonId/posts", (req, res) => {
+  const r = openLesson(req, res, req.params.lessonId);
+  if (!r) return;
+  const b = req.body || {};
+  const out = discussions.createPost({
+    lessonId: r.entry.lesson.id, author: viewerOf(req), kind: b.kind, visibility: b.visibility, body: b.body, parentId: b.parentId,
+  });
+  if (!out.ok) return res.status(out.status).json({ error: out.error });
+  const lesson = r.entry.lesson;
+  const link = `#/lesson/${lesson.id}`;
+  // New question → the student's own teachers. Reply → the thread's author (if someone
+  // else), and the student's teachers when the author follows up on their own question.
+  if (!out.parent && b.kind === "question") {
+    notify(teacherUsersForStudentCourse(req.user.linkedStudentId, r.outline.course.id), { type: "question.new", title: `سؤال جديد في "${lesson.title}"`, body: `${req.user.name}: ${String(b.body).slice(0, 120)}`, link: `#/curriculum/${r.outline.course.id}` });
+  } else if (out.parent) {
+    if (out.parent.author_user_id && out.parent.author_user_id !== req.user.id) {
+      notify([out.parent.author_user_id], { type: "post.reply", title: `رد جديد في "${lesson.title}"`, body: `${req.user.name}: ${String(b.body).slice(0, 120)}`, link: out.parent.author_role === "student" ? link : `#/curriculum/${r.outline.course.id}` });
+    } else if (out.parent.kind === "question") {
+      notify(teacherUsersForStudentCourse(req.user.linkedStudentId, r.outline.course.id), { type: "question.followup", title: `متابعة على سؤال في "${lesson.title}"`, body: String(b.body).slice(0, 120), link: `#/curriculum/${r.outline.course.id}` });
+    }
+  }
+  res.json({ id: out.id });
+});
+
+function ownVisiblePost(req, res) {
+  const p = db.prepare("SELECT * FROM lesson_posts WHERE id = ?").get(req.params.postId);
+  if (!p || !openLesson(req, res, p.lesson_id)) { if (!res.headersSent) res.status(404).json({ error: "المشاركة غير موجودة" }); return null; }
+  const thread = p.parent_id ? db.prepare("SELECT * FROM lesson_posts WHERE id = ?").get(p.parent_id) : p;
+  if (!discussions.canSeeThread(thread, viewerOf(req))) { res.status(404).json({ error: "المشاركة غير موجودة" }); return null; }
+  if (p.author_user_id !== req.user.id) { res.status(403).json({ error: "يمكنك تعديل مشاركاتك فقط" }); return null; }
+  return p;
+}
+
+router.put("/posts/:postId", (req, res) => {
+  const p = ownVisiblePost(req, res);
+  if (!p) return;
+  const out = discussions.editPost(p, viewerOf(req), (req.body || {}).body);
+  if (!out.ok) return res.status(out.status).json({ error: out.error });
+  res.json({ ok: true });
+});
+
+router.delete("/posts/:postId", (req, res) => {
+  const p = ownVisiblePost(req, res);
+  if (!p) return;
+  discussions.softDelete(p, req.user.id);
+  res.json({ ok: true });
+});
+
+// The author of a question may mark it resolved (or reopen it).
+router.post("/posts/:postId/resolve", (req, res) => {
+  const p = ownVisiblePost(req, res);
+  if (!p) return;
+  if (p.kind !== "question") return res.status(400).json({ error: "هذه ليست مشاركة سؤال" });
+  const resolved = (req.body || {}).resolved !== false;
+  db.prepare("UPDATE lesson_posts SET status = ?, updated_at = ? WHERE id = ?").run(resolved ? "resolved" : "open", nowInstant(), p.id);
+  res.json({ ok: true });
 });
 
 module.exports = router;

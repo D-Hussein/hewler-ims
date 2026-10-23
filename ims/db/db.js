@@ -513,6 +513,53 @@ function initDb() {
     );
   `);
 
+  // --- LMS phase 8: per-lesson questions/comments and in-app notifications. Posts are
+  // plain text (rendered escaped), soft-deleted, and every edit keeps the previous text
+  // in lesson_post_revisions. ---
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lesson_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      lesson_id INTEGER NOT NULL REFERENCES lessons(id),
+      parent_id INTEGER REFERENCES lesson_posts(id),
+      author_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      author_role TEXT NOT NULL,
+      author_name TEXT NOT NULL,
+      student_id INTEGER REFERENCES students(id),
+      kind TEXT NOT NULL,
+      visibility TEXT NOT NULL DEFAULT 'course',
+      body TEXT NOT NULL,
+      status TEXT,
+      pinned INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT,
+      edited_at TEXT,
+      deleted_at TEXT,
+      deleted_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_lesson_posts_lesson ON lesson_posts(lesson_id, parent_id);
+    CREATE INDEX IF NOT EXISTS idx_lesson_posts_author ON lesson_posts(author_user_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS lesson_post_revisions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      post_id INTEGER NOT NULL REFERENCES lesson_posts(id),
+      body TEXT NOT NULL,
+      edited_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      edited_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT,
+      link TEXT,
+      created_at TEXT NOT NULL,
+      read_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, id);
+  `);
+
   // NOTE: attendance records outside a student's enrollment window are NO LONGER
   // deleted automatically at startup. That cleanup used to run unconditionally on
   // every boot, which meant a perfectly normal correction to an enrollment date could

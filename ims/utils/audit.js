@@ -46,6 +46,7 @@ const ACTIONS = {
   QUIZ_SETTINGS: "quiz.settings_change",
   QUIZ_GRADE: "quiz.grade",
   QUIZ_REGRADE: "quiz.regrade",
+  POST_MODERATE: "lms.post_moderate",
 };
 
 function actorFrom(req) {

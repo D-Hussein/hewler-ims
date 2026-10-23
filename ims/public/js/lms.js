@@ -75,7 +75,7 @@ async function downloadAuthed(path, filename) {
 
 /* ---------- Content courses list (admin/staff/teacher) ---------- */
 async function renderContentCourses(main) {
-  const [courses, overview] = await Promise.all([api("/curriculum/courses"), api("/curriculum/progress-overview")]);
+  const [courses, overview, unanswered] = await Promise.all([api("/curriculum/courses"), api("/curriculum/progress-overview"), api("/discussions/unanswered")]);
   const ov = Object.fromEntries(overview.map((o) => [o.id, o]));
   const isTeacher = CURRENT_USER.role === "teacher";
   main.innerHTML = `
@@ -89,7 +89,13 @@ async function renderContentCourses(main) {
         <h3>${esc(c.name)}</h3>
         <div class="muted small">${c.moduleCount} وحدة · ${c.lessonCount} درس (${c.publishedLessonCount} منشور)</div>
         ${ov[c.id] && ov[c.id].students ? `<div class="muted small">${ov[c.id].students} طالب · متوسط التقدم ${ov[c.id].averagePercent}% · أكمل ${ov[c.id].completedCourse}</div>${progressBarHTML(ov[c.id].averagePercent)}` : ""}
-      </a>`).join("")}</div>`}`;
+      </a>`).join("")}</div>`}
+    <div class="card" style="margin-top:18px"><h3>أسئلة بانتظار الرد (${unanswered.length})</h3>
+      ${unanswered.length === 0 ? '<div class="muted small">لا توجد أسئلة مفتوحة 👍</div>' : `<div class="lms-lessons">${unanswered.map((q) => `
+        <a class="lms-lesson lms-lesson-link" href="#/discuss/${q.lesson_id}"><span class="lms-state">❓</span>
+          <div class="lms-lesson-main"><div class="strong">${esc(q.body.slice(0, 140))}</div>
+          <div class="muted small">${esc(q.author_name)} · ${esc(q.course_name)} › ${esc(q.lesson_title)} · ${esc(fmtDateTime(q.created_at))}${q.visibility === "private" ? " · 🔒 خاص" : ""}</div></div></a>`).join("")}</div>`}
+    </div>`;
 }
 
 /* ---------- Curriculum editor ---------- */
@@ -174,6 +180,7 @@ async function renderCurriculumEditor(main, courseId) {
                 ${l.release_mode === "manual" ? `<button class="icon-btn les-unlock" data-id="${l.id}" data-unlocked="${l.manually_unlocked ? 1 : 0}" title="${l.manually_unlocked ? "إقفال الدرس" : "فتح الدرس للطلاب الآن"}" aria-label="${l.manually_unlocked ? "إقفال الدرس" : "فتح الدرس"}">${l.manually_unlocked ? "🔓" : "🔒"}</button>` : ""}
                 <button class="icon-btn les-video" data-id="${l.id}" title="الفيديو" aria-label="الفيديو">🎬</button>
                 <button class="icon-btn les-files" data-id="${l.id}" title="المرفقات" aria-label="المرفقات">📎</button>
+                <a class="icon-btn" href="#/discuss/${l.id}" title="الأسئلة والتعليقات" aria-label="الأسئلة والتعليقات">💬</a>
                 <button class="icon-btn les-archive" data-id="${l.id}" title="أرشفة" aria-label="أرشفة">🗄</button>`}
               </div>
             </div>`;
@@ -677,6 +684,7 @@ async function renderStudentLesson(main, lessonId) {
   main.querySelectorAll(".att-dl").forEach((b) => b.addEventListener("click", async () => {
     try { await downloadAuthed(`/learn/attachments/${b.dataset.id}/download`, b.dataset.name); } catch (e) { alert(e.message); }
   }));
+  renderDiscussion(document.getElementById("lesson-extra"), { lessonId: l.id, manager: false });
   const done = document.getElementById("complete-btn");
   if (done) done.addEventListener("click", async () => {
     done.disabled = true;
@@ -1059,3 +1067,139 @@ function renderAttemptResult(main, quiz, a, auto) {
       </div>`).join("")}
     <a class="btn btn-outline" href="#/take/${quiz.id}">العودة إلى الاختبار</a>`;
 }
+
+/* ============================== LESSON DISCUSSIONS ============================== */
+// Post bodies are plain text: always escaped, newlines turned into <br> AFTER escaping.
+const postText = (t) => esc(t).replace(/\n/g, "<br>");
+const QUESTION_STATUS = { open: ["badge-warning", "بانتظار الرد"], answered: ["badge-accent", "تمت الإجابة"], resolved: ["badge-success", "محلول"] };
+
+async function renderDiscussion(box, { lessonId, manager }) {
+  if (!box) return;
+  const base = manager ? "/discussions" : "/learn";
+  let threads;
+  try { threads = await api(`${base}/lessons/${lessonId}/posts`); }
+  catch (e) { box.innerHTML = `<div class="error-text">${esc(e.message)}</div>`; return; }
+  const roleTag = (p) => p.authorRole === "student" ? "" : `<span class="badge badge-info fee-type-badge">${p.authorRole === "teacher" ? "المعلم" : "الإدارة"}</span>`;
+  const postBody = (p) => p.deleted ? '<div class="muted small">— تم حذف هذه المشاركة —</div>' : `<div class="lms-post-body">${postText(p.body)}</div>`;
+  const actions = (p, thread) => p.deleted ? "" : `<div class="lms-post-actions">
+      ${p.canEdit ? `<button class="link-btn p-edit" data-id="${p.id}">تعديل</button>` : ""}
+      ${p.canDelete ? `<button class="link-btn p-del" data-id="${p.id}">حذف</button>` : ""}
+      ${thread && manager ? `<button class="link-btn p-pin" data-id="${p.id}" data-pinned="${p.pinned ? 1 : 0}">${p.pinned ? "إلغاء التثبيت" : "تثبيت"}</button>` : ""}
+      ${thread && p.kind === "question" && (manager || p.own) ? `<button class="link-btn p-resolve" data-id="${p.id}" data-status="${p.status}">${p.status === "resolved" ? "إعادة فتح" : "تحديد كمحلول"}</button>` : ""}
+    </div>`;
+  box.innerHTML = `
+    <div class="card lms-discussion">
+      <h3>الأسئلة والتعليقات</h3>
+      <form id="new-post" class="lms-post-form">
+        <textarea id="np-body" maxlength="2000" rows="3" placeholder="${manager ? "اكتب تعليقًا أو إعلانًا للطلاب…" : "اكتب سؤالك أو تعليقك…"}"></textarea>
+        <div class="lms-post-form-row">
+          ${manager ? "" : `<select id="np-kind" aria-label="نوع المشاركة"><option value="question">سؤال</option><option value="comment">تعليق</option></select>
+          <label class="check-line lms-inline-check"><input type="checkbox" id="np-private" /> <span>سؤال خاص (يراه المعلم فقط)</span></label>`}
+          <button class="btn btn-primary btn-sm" type="submit">نشر</button>
+        </div>
+        <div class="error-text hidden" id="np-error"></div>
+      </form>
+      ${threads.length === 0 ? '<div class="muted small">لا توجد مشاركات بعد — كن أول من يسأل.</div>' : threads.map((t) => `
+        <div class="lms-thread ${t.pinned ? "is-pinned" : ""}">
+          <div class="lms-post-head"><span class="strong">${t.deleted ? "—" : esc(t.authorName)}</span> ${roleTag(t)}
+            ${t.kind === "question" && t.status ? `<span class="badge ${QUESTION_STATUS[t.status][0]} fee-type-badge">${QUESTION_STATUS[t.status][1]}</span>` : '<span class="badge badge-muted fee-type-badge">تعليق</span>'}
+            ${t.visibility === "private" ? '<span class="badge badge-muted fee-type-badge">🔒 خاص</span>' : ""}${t.pinned ? '<span class="badge badge-accent fee-type-badge">📌 مثبّت</span>' : ""}
+            <span class="muted small">${esc(fmtDateTime(t.createdAt))}${t.editedAt ? " · معدّل" : ""}</span></div>
+          ${postBody(t)}${actions(t, true)}
+          <div class="lms-replies">${t.replies.map((r) => `
+            <div class="lms-reply"><div class="lms-post-head"><span class="strong">${esc(r.authorName)}</span> ${roleTag(r)} <span class="muted small">${esc(fmtDateTime(r.createdAt))}${r.editedAt ? " · معدّل" : ""}</span></div>
+              ${postBody(r)}${actions(r, false)}</div>`).join("")}
+            ${t.deleted ? "" : `<form class="lms-reply-form" data-parent="${t.id}"><input maxlength="2000" placeholder="اكتب ردًا…" aria-label="رد" /><button class="btn btn-sm btn-outline" type="submit">رد</button></form>`}
+          </div>
+        </div>`).join("")}
+    </div>`;
+  const reload = () => renderDiscussion(box, { lessonId, manager });
+  const run = async (fn) => { try { await fn(); reload(); } catch (e) { alert(e.message); } };
+  box.querySelector("#new-post").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button[type=submit]");
+    const errEl = box.querySelector("#np-error");
+    const body = box.querySelector("#np-body").value;
+    if (!body.trim()) return;
+    btn.disabled = true;
+    try {
+      const payload = manager ? { kind: "comment", body } : { kind: box.querySelector("#np-kind").value, body, visibility: box.querySelector("#np-private").checked ? "private" : "course" };
+      await api(`${base}/lessons/${lessonId}/posts`, { method: "POST", body: JSON.stringify(payload) });
+      reload();
+    } catch (err) { btn.disabled = false; errEl.textContent = err.message; errEl.classList.remove("hidden"); }
+  });
+  box.querySelectorAll(".lms-reply-form").forEach((f) => f.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = f.querySelector("input");
+    if (!input.value.trim()) return;
+    f.querySelector("button").disabled = true;
+    run(() => api(`${base}/lessons/${lessonId}/posts`, { method: "POST", body: JSON.stringify({ parentId: Number(f.dataset.parent), body: input.value }) }));
+  }));
+  const all = threads.flatMap((t) => [t, ...t.replies]);
+  box.querySelectorAll(".p-edit").forEach((b) => b.addEventListener("click", () => {
+    const p = all.find((x) => x.id == b.dataset.id);
+    openModal("تعديل المشاركة", `<div class="field"><textarea id="f-edit" maxlength="2000" rows="5">${esc(p.body)}</textarea></div>
+      <div id="form-error" class="error-text hidden"></div>
+      <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إلغاء</button><button class="btn btn-primary" id="save-btn">حفظ</button></div>`, 520);
+    document.getElementById("cancel-btn").addEventListener("click", closeModal);
+    document.getElementById("save-btn").addEventListener("click", async () => {
+      try { await api(`${base}/posts/${p.id}`, { method: "PUT", body: JSON.stringify({ body: document.getElementById("f-edit").value }) }); closeModal(); reload(); }
+      catch (e) { showFormError(e.message); }
+    });
+  }));
+  box.querySelectorAll(".p-del").forEach((b) => b.addEventListener("click", () => confirmDialog("حذف هذه المشاركة؟", manager ? "يُحفظ النص المحذوف في سجل العمليات." : "", async () => {
+    await api(`${base}/posts/${b.dataset.id}`, { method: "DELETE" }); reload();
+  })));
+  box.querySelectorAll(".p-pin").forEach((b) => b.addEventListener("click", () => run(() => api(`/discussions/posts/${b.dataset.id}/pin`, { method: "POST", body: JSON.stringify({ pinned: b.dataset.pinned !== "1" }) }))));
+  box.querySelectorAll(".p-resolve").forEach((b) => b.addEventListener("click", () => run(() => {
+    const resolve = b.dataset.status !== "resolved";
+    return manager
+      ? api(`/discussions/posts/${b.dataset.id}/status`, { method: "POST", body: JSON.stringify({ status: resolve ? "resolved" : "open" }) })
+      : api(`/learn/posts/${b.dataset.id}/resolve`, { method: "POST", body: JSON.stringify({ resolved: resolve }) });
+  })));
+}
+
+async function renderLessonDiscussionPage(main, lessonId) {
+  const l = await api(`/discussions/lessons/${lessonId}`);
+  main.innerHTML = `<a href="#/curriculum/${l.courseId}" class="back-link">→ ${esc(l.courseName)}</a>
+    <div class="eyebrow">نقاش الدرس · ${esc(l.moduleTitle)}</div><h2>${esc(l.title)}</h2><div id="disc"></div>`;
+  await renderDiscussion(document.getElementById("disc"), { lessonId, manager: true });
+}
+
+/* ============================== NOTIFICATIONS ============================== */
+let notifTimer = null;
+async function refreshNotifBadge() {
+  const badge = document.getElementById("notif-count");
+  if (!badge || !getToken()) return;
+  try {
+    const n = await api("/notifications");
+    badge.textContent = n.unread > 99 ? "99+" : String(n.unread);
+    badge.classList.toggle("hidden", !n.unread);
+  } catch (e) { /* offline or logged out: ignore */ }
+}
+function startNotifications() {
+  refreshNotifBadge();
+  clearInterval(notifTimer);
+  notifTimer = setInterval(refreshNotifBadge, 60000);
+}
+async function openNotifications() {
+  const n = await api("/notifications");
+  openModal("الإشعارات", `
+    ${n.items.length === 0 ? emptyState("لا توجد إشعارات") : `<div class="lms-lessons">${n.items.map((x) => `
+      <button class="lms-lesson lms-notif ${x.read_at ? "" : "is-unread"}" data-id="${x.id}" data-link="${esc(x.link || "")}">
+        <span class="lms-state">${x.read_at ? "•" : "🔵"}</span>
+        <span class="lms-lesson-main"><span class="strong">${esc(x.title)}</span>${x.body ? `<span class="muted small lms-notif-body">${esc(x.body)}</span>` : ""}
+        <span class="muted small">${esc(fmtDateTime(x.created_at))}</span></span></button>`).join("")}</div>`}
+    <div class="modal-actions">${n.unread ? '<button class="btn btn-outline" id="read-all">تحديد الكل كمقروء</button>' : ""}<button class="btn btn-ghost" id="cancel-btn">إغلاق</button></div>`, 520);
+  document.getElementById("cancel-btn").addEventListener("click", closeModal);
+  const ra = document.getElementById("read-all");
+  if (ra) ra.addEventListener("click", async () => { await api("/notifications/read-all", { method: "POST" }); closeModal(); refreshNotifBadge(); });
+  document.querySelectorAll(".lms-notif").forEach((b) => b.addEventListener("click", async () => {
+    await api(`/notifications/${b.dataset.id}/read`, { method: "POST" }).catch(() => {});
+    closeModal(); refreshNotifBadge();
+    // Only in-app hash links are ever followed.
+    if (/^#\/[\w\/-]+$/.test(b.dataset.link)) location.hash = b.dataset.link;
+  }));
+}
+
+document.getElementById("notif-btn").addEventListener("click", () => openNotifications().catch((e) => alert(e.message)));

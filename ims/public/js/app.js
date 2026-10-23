@@ -193,6 +193,7 @@ async function route() {
       else if (view === "curriculum" && parts[1]) { renderNav("teacher-content"); await renderCurriculumEditor(main, parts[1]); }
       else if (view === "progress" && parts[1]) { renderNav("teacher-content"); await renderCourseProgress(main, parts[1]); }
       else if (view === "quiz" && parts[1]) { renderNav("teacher-content"); await renderQuizEditor(main, parts[1]); }
+      else if (view === "discuss" && parts[1]) { renderNav("teacher-content"); await renderLessonDiscussionPage(main, parts[1]); }
       else if (view === "teacher-payroll") await renderTeacherPayroll(main);
       else if (view === "teacher-schedule") await renderTeacherSchedule(main);
       else await renderTeacherHome(main);
@@ -213,6 +214,7 @@ async function route() {
     else if (view === "curriculum" && parts[1]) { renderNav("content"); await renderCurriculumEditor(main, parts[1]); }
     else if (view === "progress" && parts[1]) { renderNav("content"); await renderCourseProgress(main, parts[1]); }
     else if (view === "quiz" && parts[1]) { renderNav("content"); await renderQuizEditor(main, parts[1]); }
+    else if (view === "discuss" && parts[1]) { renderNav("content"); await renderLessonDiscussionPage(main, parts[1]); }
     else if (view === "classes" && parts[1]) await renderClassDetail(main, parts[1]);
     else if (view === "classes") await renderClasses(main);
     else if (view === "schedule") await renderSchedule(main);
@@ -2797,6 +2799,7 @@ function showApp() {
   document.getElementById("scan-screen").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
   document.getElementById("user-name").textContent = `${CURRENT_USER.name} · ${roleLabelAr(CURRENT_USER.role)}`;
+  startNotifications(); // LMS: in-app notification badge (public/js/lms.js)
   route();
 }
 

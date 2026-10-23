@@ -71,6 +71,8 @@ app.use("/api/archive", requireAuth, adminOnly, require("./routes/archive"));
 // (only the courses of their own classes — checked per request inside the router).
 app.use("/api/curriculum", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/curriculum"));
 app.use("/api/quizzes", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/quizzes"));
+app.use("/api/discussions", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/discussions"));
+app.use("/api/notifications", require("./routes/notifications"));
 // Students reach course content only through this router, which re-checks enrolment and
 // the lesson release rules on every request.
 app.use("/api/learn", require("./routes/learn"));

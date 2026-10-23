@@ -315,7 +315,7 @@ See `docs/LMS_SETUP.md` (created in Phase 4/9). Variables: `VIDEO_PROVIDER_BUNNY
 | 5 | complete (rules 4–6 delivered with Phase 7) | see git log ("LMS phase 5") | 102/102 tests |
 | 6 | complete | see git log ("LMS phase 6") | 111/111 tests |
 | 7 | complete | see git log ("LMS phase 7") | 130/130 tests |
-| 8 | not started | | |
+| 8 | complete | see git log ("LMS phase 8") | 144/144 tests |
 | 9 | not started | | |
 
 ## 12. Git / push policy for this task
@@ -642,3 +642,49 @@ remaining issues.)
   module 2 through the UI; student (390 px) took it, reloaded mid-attempt (text answer
   restored from the server), submitted; teacher graded in the modal → 80 %, passed,
   module 2 unlocked for the student. No console errors, no overflow.
+
+### Phase 8 — Lesson questions, comments & notifications — complete
+- **Migrations:** `lesson_posts` (threads + one level of replies, soft delete, pin,
+  question status), `lesson_post_revisions` (previous text of every edit),
+  `notifications` (in-app only).
+- **Policy** (`utils/discussions.js`): students post only on lessons open to them
+  (same access engine as the lesson itself); question visibility `course` or `private`
+  (author + course staff/teachers only); replies inherit visibility; plain text only —
+  control characters stripped, 2000-char cap, always rendered through `esc()` with
+  newlines converted after escaping; authors edit/delete their own posts (previous text
+  kept in revisions); staff/teachers of the course reply, pin, set status
+  (`open → answered` automatically on a staff/teacher reply, `resolved`), and moderate
+  (soft delete; removed text kept in `audit_log` as `lms.post_moderate`); teachers cannot
+  rewrite students' words. Anti-spam: 5 posts/min and 40/hour per account; identical text
+  on the same lesson within 10 min rejected (429).
+- **Notifications** (`utils/notify.js`, `/api/notifications`): new question → the
+  student's own teachers; reply → thread author; student follow-up on own question →
+  their teachers; quiz attempt graded → the student. Users read/mark only their own rows.
+  No external messages (e-mail/SMS/WhatsApp) are sent — none is configured.
+- **API:** learner `/api/learn/lessons/:id/posts` (GET/POST), `/api/learn/posts/:id`
+  (PUT/DELETE own), `/resolve`; manager `/api/discussions/lessons/:id` (+`/posts`),
+  `/api/discussions/posts/:id` (PUT own, DELETE moderate), `/pin`, `/status`,
+  `/api/discussions/unanswered`.
+- **UI:** discussion section on every lesson page (ask question/comment, private
+  option, replies, edit/delete, resolve); 💬 per lesson in the editor → moderation page;
+  "أسئلة بانتظار الرد" list on the content page; 🔔 notifications button with unread
+  badge in the sidebar (polled every 60 s), notification list with mark-as-read and
+  in-app links only (`#/…` pattern enforced).
+- **Files:** `db/db.js`, `server.js`, `utils/discussions.js` (new), `utils/notify.js`
+  (new), `routes/discussions.js` (new), `routes/notifications.js` (new),
+  `routes/learn.js`, `routes/quizzes.js`, `utils/audit.js`, `public/js/lms.js`,
+  `public/js/app.js`, `public/index.html`, `public/css/lms.css`,
+  `tests/lms-discussions.test.js` (new).
+- **Tests run:** `npm test` → 144 tests, 144 pass. New (14): question → teacher
+  notified (other course's teacher not); unanswered list scoped; teacher reply (second
+  account) → answered + author notified; peer visibility and reply; private question
+  visibility + no reply from others; resolve by author only; locked lesson/other
+  course/outsider/foreign teacher refused; edit/delete own only + revision stored +
+  teacher cannot rewrite; pin + moderation audited with removed text; deleted thread
+  keeps replies; HTML/script stored verbatim (never turned into markup); validation
+  incl. control chars; duplicate + flood → 429; notifications ownership/read/read-all/
+  401; quiz grading notification.
+- **Browser check:** student posted a question and an `<img onerror>` payload on a
+  phone: payload displayed as text, not executed (checked in the page); teacher saw the
+  🔔 badge, opened notifications, replied and pinned on the moderation page; student's
+  badge then showed the reply. Desktop + 390 px, no overflow, no console errors.
