@@ -10,12 +10,13 @@ const path = require("node:path");
 
 const ROOT = path.join(__dirname, "..");
 
-async function startServer() {
+// extraEnv lets a test point integrations (video provider, Google) at local mock servers.
+async function startServer(extraEnv = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hewler-test-"));
   const port = 41000 + Math.floor(Math.random() * 9000);
   const child = spawn(process.execPath, [path.join(ROOT, "server.js")], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, NODE_ENV: "test", APP_TIMEZONE: "UTC", JWT_SECRET: "" },
+    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, NODE_ENV: "test", APP_TIMEZONE: "UTC", JWT_SECRET: "", ...extraEnv },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";

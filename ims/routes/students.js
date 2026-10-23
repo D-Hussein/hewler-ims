@@ -129,7 +129,7 @@ router.get("/:id", (req, res) => {
   const classes = db
     .prepare(
       `SELECT cl.id, cl.name, cl.schedule, cl.status, cl.closed_at, cs.enrolled_at, cs.withdrawn_at,
-              cl.course_id, c.name as course_name, c.fee, c.fee_type, t.name as teacher_name
+              cl.course_id, c.name as course_name, c.fee, c.fee_type, c.delivery_mode as course_delivery_mode, t.name as teacher_name
        FROM class_students cs
        JOIN classes cl ON cl.id = cs.class_id
        LEFT JOIN courses c ON c.id = cl.course_id

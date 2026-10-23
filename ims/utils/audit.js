@@ -38,6 +38,7 @@ const ACTIONS = {
   COURSE_RESTORE: "course.restore",
   CLASS_RESTORE: "class.restore",
   ADMIN_RECOVERY: "admin.recovery",
+  COURSE_CONTENT_STATUS: "course.content_status",
 };
 
 function actorFrom(req) {

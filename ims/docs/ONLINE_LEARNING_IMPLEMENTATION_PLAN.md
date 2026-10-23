@@ -308,7 +308,7 @@ See `docs/LMS_SETUP.md` (created in Phase 4/9). Variables: `VIDEO_PROVIDER_BUNNY
 | Phase | Status | Commit | Notes |
 |---|---|---|---|
 | 0 | complete | (this commit) | baseline 32/32 tests pass |
-| 1 | not started | | |
+| 1 | complete | see git log ("LMS phase 1") | 40/40 tests |
 | 2 | not started | | |
 | 3 | not started | | |
 | 4 | not started | | |
@@ -333,3 +333,29 @@ remaining issues.)
   route files touching courses/classes/exams/portals, utils, tests, frontend router/nav.
 - Commands: `git status`, `git log`, `npm install`, `npm test` → 32/32 pass.
 - No application code or schema changed in this phase.
+
+### Phase 1 — Course delivery type & content status — complete
+- **Migrations:** `courses.delivery_mode` (default `onsite`), `courses.content_status`
+  (default `draft`), `courses.access_after_close` (default 0). Additive; existing rows
+  become on-site/draft, which matches their previous meaning.
+- **API:** `POST/PUT /api/courses` accept optional `deliveryMode`, `contentStatus`,
+  `accessAfterClose` (validated; omitted → stored value kept, so old clients cannot reset
+  them); `GET /api/courses?deliveryMode=` filter; content-status changes audited
+  (`course.content_status`). Class list/detail, admin student profile and both portals
+  now return `course_delivery_mode`.
+- **UI:** type + "المحتوى منشور" badges on course cards, type filter on the courses page,
+  type/publication/after-close fields in the course form, type badge on classes list,
+  class detail, admin student profile, teacher "فصولي", student "ملفي".
+  New stylesheet `public/css/lms.css`.
+- **Files:** `db/db.js`, `routes/courses.js`, `routes/classes.js`, `routes/students.js`,
+  `routes/meTeacher.js`, `routes/meStudent.js`, `utils/audit.js`, `public/js/app.js`,
+  `public/css/lms.css`, `public/index.html`, `tests/helpers.js` (optional extra env),
+  `tests/lms-courses.test.js` (new).
+- **Tests run:** `npm test` → 40 tests, 40 pass (32 existing + 8 new: default type,
+  online create/filter, validation, PUT keeps/changes fields + audit, 404, on-site course
+  end-to-end with class/enrolment/billing/schedule, portal visibility, role denial).
+- **UI check:** Playwright screenshots (desktop 1280px, mobile 390px) of courses, course
+  form, classes, student profile, teacher and student portals; no console errors, no
+  horizontal overflow. Found and fixed: checkbox stretched to 100% width in modals.
+- **Security review:** routes stay behind `adminOnly`; teacher/student get 403 (tested);
+  all values rendered through `esc()`/fixed strings; no secrets added.

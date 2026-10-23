@@ -16,7 +16,7 @@ function withCounts(row) {
 router.get("/", (req, res) => {
   const rows = db
     .prepare(
-      `SELECT cl.*, c.name as course_name, c.fee_type as course_fee_type, t.name as teacher_name
+      `SELECT cl.*, c.name as course_name, c.fee_type as course_fee_type, c.delivery_mode as course_delivery_mode, t.name as teacher_name
        FROM classes cl
        LEFT JOIN courses c ON c.id = cl.course_id
        LEFT JOIN teachers t ON t.id = cl.teacher_id
@@ -30,7 +30,7 @@ router.get("/", (req, res) => {
 router.get("/:id", (req, res) => {
   const row = db
     .prepare(
-      `SELECT cl.*, c.name as course_name, c.fee as course_fee, c.fee_type as course_fee_type, t.name as teacher_name
+      `SELECT cl.*, c.name as course_name, c.fee as course_fee, c.fee_type as course_fee_type, c.delivery_mode as course_delivery_mode, t.name as teacher_name
        FROM classes cl
        LEFT JOIN courses c ON c.id = cl.course_id
        LEFT JOIN teachers t ON t.id = cl.teacher_id

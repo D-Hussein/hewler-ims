@@ -333,6 +333,16 @@ function initDb() {
   ensureColumn("courses", "archived_at", "TEXT");
   ensureColumn("classes", "archived_at", "TEXT");
 
+  // --- LMS phase 1: course delivery type and curriculum publication state. ---
+  // delivery_mode: 'onsite' (the only kind that existed before, so every existing course
+  // keeps its meaning) or 'online'. content_status gates whether enrolled students can see
+  // the course's online curriculum at all ('draft' until someone publishes it); it never
+  // affects billing, classes or the schedule. access_after_close: whether students of a
+  // closed class keep read access to the curriculum.
+  ensureColumn("courses", "delivery_mode", "TEXT NOT NULL DEFAULT 'onsite'");
+  ensureColumn("courses", "content_status", "TEXT NOT NULL DEFAULT 'draft'");
+  ensureColumn("courses", "access_after_close", "INTEGER NOT NULL DEFAULT 0");
+
   // NOTE: attendance records outside a student's enrollment window are NO LONGER
   // deleted automatically at startup. That cleanup used to run unconditionally on
   // every boot, which meant a perfectly normal correction to an enrollment date could

@@ -102,6 +102,13 @@ function resizeImageFile(file, maxDim = 500, quality = 0.85) {
   });
 }
 function val(id) { return document.getElementById(id).value.trim(); }
+// Course delivery type badge (LMS phase 1). Every course created before the type existed
+// is on-site, which is also the server default.
+function deliveryBadge(mode) {
+  return mode === "online"
+    ? '<span class="badge badge-info fee-type-badge" title="كورس إلكتروني">🌐 أونلاين</span>'
+    : '<span class="badge badge-muted fee-type-badge" title="كورس حضوري">🏫 حضوري</span>';
+}
 function statCard(label, value, sub = "", tone = "primary") {
   return `<div class="stat-card tone-${tone}"><div class="stat-label">${esc(label)}</div><div class="stat-value mono">${esc(value)}</div>${sub ? `<div class="stat-sub">${esc(sub)}</div>` : ""}</div>`;
 }
@@ -581,7 +588,7 @@ async function renderStudentDetail(main, id) {
         <h3>الفصول المسجل بها</h3>
         ${s.classes.length === 0 ? emptyState("غير مسجل في أي فصل") : s.classes.map((c) => `
           <div class="mini-row">
-            <div class="strong">${esc(c.name)} ${c.fee_type === "monthly" ? '<span class="badge badge-accent fee-type-badge">اشتراك شهري</span>' : ""}${c.status === "closed" ? '<span class="badge badge-muted fee-type-badge">مغلق</span>' : ""}${c.withdrawn_at ? `<span class="badge badge-danger fee-type-badge" title="منسحب بتاريخ ${fmtDate(c.withdrawn_at)}">منسحب</span>` : ""}</div>
+            <div class="strong">${esc(c.name)} ${deliveryBadge(c.course_delivery_mode)}${c.fee_type === "monthly" ? '<span class="badge badge-accent fee-type-badge">اشتراك شهري</span>' : ""}${c.status === "closed" ? '<span class="badge badge-muted fee-type-badge">مغلق</span>' : ""}${c.withdrawn_at ? `<span class="badge badge-danger fee-type-badge" title="منسحب بتاريخ ${fmtDate(c.withdrawn_at)}">منسحب</span>` : ""}</div>
             <div class="muted small">${esc(c.course_name || "—")} · ${esc(c.teacher_name || "غير محدد")} · ${c.fee_type === "monthly" ? feeDisplay(c.fee, c.effectiveFee, " / شهريًا") : feeDisplay(c.fee, c.effectiveFee)}</div>
             <div class="muted small">تاريخ التسجيل في الفصل: <span class="mono">${fmtDate(c.enrolled_at)}</span> ${c.status === "closed" ? "" : `<button class="icon-btn edit-enroll-btn" data-class="${c.id}" data-date="${String(c.enrolled_at).slice(0, 10)}" title="تعديل تاريخ التسجيل">✎</button>`}</div>
             <div class="small course-discount-line">${c.courseDiscount
@@ -791,7 +798,9 @@ async function renderCourses(main) {
   main.innerHTML = `
     <div class="section-header">
       <div><div class="eyebrow">${courses.length} كورس متاح</div><h2>الكورسات</h2></div>
-      <div class="actions"><input class="search-input" id="search" placeholder="بحث عن كورس…" /><button class="btn btn-primary" id="add-course">+ إضافة كورس</button></div>
+      <div class="actions"><input class="search-input" id="search" placeholder="بحث عن كورس…" />
+        <select id="f-mode-filter" aria-label="نوع الكورس"><option value="">كل الأنواع</option><option value="onsite">حضوري</option><option value="online">أونلاين</option></select>
+        <button class="btn btn-primary" id="add-course">+ إضافة كورس</button></div>
     </div>
     <div class="course-grid" id="grid"></div>`;
 
@@ -801,6 +810,8 @@ async function renderCourses(main) {
       <div class="card course-card">
         <span class="badge ${c.status === "inactive" ? "badge-muted" : "badge-accent"}">${c.status === "inactive" ? "غير نشط" : "نشط"}</span>
         ${c.fee_type === "monthly" ? '<span class="badge badge-warning fee-type-badge">اشتراك شهري</span>' : ""}
+        ${deliveryBadge(c.delivery_mode)}
+        ${c.content_status === "published" ? '<span class="badge badge-success fee-type-badge">المحتوى منشور</span>' : ""}
         <h3>${esc(c.name)}</h3>
         <div class="course-fee">${fmtMoney(c.fee)}${c.fee_type === "monthly" ? " / شهريًا" : ""}</div>
         <div class="muted small" style="margin:2px 0 8px">${esc(c.duration || "المدة غير محددة")} · ${c.classCount} فصل</div>
@@ -813,8 +824,14 @@ async function renderCourses(main) {
       confirmDialog(`أرشفة كورس "${c.name}"؟`, "سيختفي من قائمة الكورسات، مع بقاء رسومه محفوظة فلا تتأثر حسابات الفصول والطلاب المرتبطين به.", async () => { await api("/courses/" + c.id, { method: "DELETE" }); renderCourses(main); }, { confirmLabel: "أرشفة" });
     }));
   }
+  function applyFilters() {
+    const q = document.getElementById("search").value.toLowerCase();
+    const mode = document.getElementById("f-mode-filter").value;
+    draw(courses.filter((c) => c.name.toLowerCase().includes(q) && (!mode || (c.delivery_mode || "onsite") === mode)));
+  }
   draw(courses);
-  document.getElementById("search").addEventListener("input", (e) => { const q = e.target.value.toLowerCase(); draw(courses.filter((c) => c.name.toLowerCase().includes(q))); });
+  document.getElementById("search").addEventListener("input", applyFilters);
+  document.getElementById("f-mode-filter").addEventListener("change", applyFilters);
   document.getElementById("add-course").addEventListener("click", () => openCourseForm(null, () => renderCourses(main)));
 }
 
@@ -833,7 +850,16 @@ function openCourseForm(c, onSaved) {
       <div class="field"><label id="f-fee-label">${isMonthly ? "الرسوم الشهرية *" : "الرسوم *"}</label><input type="number" step="0.01" id="f-fee" value="${c.fee !== undefined ? esc(c.fee) : ""}" placeholder="0.00" /></div>
       <div class="field"><label>المدة</label><input id="f-duration" value="${esc(c.duration || "")}" placeholder="مثال: 8 أسابيع" /></div>
       <div class="field"><label>الحالة</label><select id="f-status"><option value="active" ${c.status !== "inactive" ? "selected" : ""}>نشط</option><option value="inactive" ${c.status === "inactive" ? "selected" : ""}>غير نشط</option></select></div>
+      <div class="field"><label>نوع الكورس</label><select id="f-delivery">
+        <option value="onsite" ${c.delivery_mode !== "online" ? "selected" : ""}>حضوري (On-site)</option>
+        <option value="online" ${c.delivery_mode === "online" ? "selected" : ""}>أونلاين (Online)</option>
+      </select></div>
+      <div class="field"><label>نشر المحتوى الإلكتروني</label><select id="f-content-status">
+        <option value="draft" ${c.content_status !== "published" ? "selected" : ""}>مسودة (مخفي عن الطلاب)</option>
+        <option value="published" ${c.content_status === "published" ? "selected" : ""}>منشور للطلاب المسجلين</option>
+      </select></div>
     </div>
+    <label class="check-line"><input type="checkbox" id="f-access-after-close" ${c.access_after_close ? "checked" : ""} /> <span>يبقى المحتوى متاحًا للطلاب بعد إغلاق فصلهم</span></label>
     <div class="field-hint" id="fee-hint" style="margin:-6px 0 12px">${isMonthly ? "سيُحتسب المبلغ المستحق على كل طالب شهريًا اعتبارًا من تاريخ تسجيله في الفصل." : ""}</div>
     <div class="field"><label>الوصف</label><textarea id="f-desc">${esc(c.description || "")}</textarea></div>
     <div id="form-error" class="error-text hidden"></div>
@@ -852,7 +878,10 @@ function openCourseForm(c, onSaved) {
   document.getElementById("save-btn").addEventListener("click", async () => {
     const fee = parseFloat(val("f-fee"));
     if (!val("f-name") || isNaN(fee)) return showFormError("اسم الكورس والرسوم مطلوبان");
-    const payload = { name: val("f-name"), fee, feeType: feeTypeSelect.value, duration: val("f-duration"), status: val("f-status"), description: val("f-desc") };
+    const payload = {
+      name: val("f-name"), fee, feeType: feeTypeSelect.value, duration: val("f-duration"), status: val("f-status"), description: val("f-desc"),
+      deliveryMode: val("f-delivery"), contentStatus: val("f-content-status"), accessAfterClose: document.getElementById("f-access-after-close").checked,
+    };
     try {
       if (c.id) await api("/courses/" + c.id, { method: "PUT", body: JSON.stringify(payload) });
       else await api("/courses", { method: "POST", body: JSON.stringify(payload) });
@@ -876,7 +905,7 @@ async function renderClasses(main) {
     body.innerHTML = list.length === 0 ? `<tr><td colspan="7">${emptyState("لا توجد فصول", "أنشئ فصلاً واربطه بكورس.")}</td></tr>` : list.map((c, i) => `
       <tr class="clickable" data-id="${c.id}">
         <td class="rowno">${String(i + 1).padStart(2, "0")}</td>
-        <td class="strong">${esc(c.name)} ${c.course_fee_type === "monthly" ? '<span class="badge badge-warning fee-type-badge">شهري</span>' : ""}${c.status === "closed" ? '<span class="badge badge-muted fee-type-badge">مغلق</span>' : ""}</td>
+        <td class="strong">${esc(c.name)} ${deliveryBadge(c.course_delivery_mode)}${c.course_fee_type === "monthly" ? '<span class="badge badge-warning fee-type-badge">شهري</span>' : ""}${c.status === "closed" ? '<span class="badge badge-muted fee-type-badge">مغلق</span>' : ""}</td>
         <td>${esc(c.course_name || "—")}</td>
         <td>${esc(c.teacher_name || "غير محدد")}</td>
         <td>${esc(c.schedule || "—")}</td>
@@ -1550,7 +1579,7 @@ async function renderClassDetail(main, id) {
     <div class="section-header" style="align-items:flex-start">
       <div>
         <div class="eyebrow">ملف الفصل</div>
-        <h2>${esc(c.name)} ${c.course_fee_type === "monthly" ? '<span class="badge badge-warning fee-type-badge">اشتراك شهري</span>' : ""}${isClosed ? '<span class="badge badge-muted fee-type-badge">مغلق</span>' : ""}</h2>
+        <h2>${esc(c.name)} ${deliveryBadge(c.course_delivery_mode)}${c.course_fee_type === "monthly" ? '<span class="badge badge-warning fee-type-badge">اشتراك شهري</span>' : ""}${isClosed ? '<span class="badge badge-muted fee-type-badge">مغلق</span>' : ""}</h2>
         <div class="muted small">${esc(c.course_name || "—")} · ${esc(c.teacher_name || "غير محدد")} · ${esc(c.schedule || "لا يوجد جدول محدد")} ${c.room ? "· قاعة " + esc(c.room) : ""}</div>
         ${isClosed ? `<div class="muted small" style="margin-top:4px">أُغلق هذا الفصل بتاريخ <span class="mono">${fmtDate(c.closed_at)}</span> — لا يمكن التعديل عليه.</div>` : ""}
       </div>
@@ -2258,7 +2287,7 @@ async function renderTeacherHome(main) {
       <h3>فصولي (${p.classes.length})</h3>
       ${p.classes.length === 0 ? emptyState("لا توجد فصول مسندة إليك بعد") : p.classes.map((c) => `
         <div class="mini-row">
-          <div class="strong">${esc(c.name)}${c.status === "closed" ? ' <span class="badge badge-muted fee-type-badge">مغلق</span>' : ""}</div>
+          <div class="strong">${esc(c.name)} ${deliveryBadge(c.course_delivery_mode)}${c.status === "closed" ? ' <span class="badge badge-muted fee-type-badge">مغلق</span>' : ""}</div>
           <div class="muted small">${esc(c.course_name || "—")} · ${esc(c.schedule || "لا يوجد جدول محدد")} ${c.room ? "· قاعة " + esc(c.room) : ""}</div>
           ${c.roster.length === 0 ? '<div class="muted small" style="margin-top:6px">لا يوجد طلاب</div>' : `
           <div class="teacher-roster-list">
@@ -2405,7 +2434,7 @@ async function renderStudentHome(main) {
       <h3>فصولي</h3>
       ${s.classes.length === 0 ? emptyState("غير مسجل في أي فصل") : s.classes.map((c) => `
         <div class="mini-row">
-          <div class="strong">${esc(c.name)} ${c.fee_type === "monthly" ? '<span class="badge badge-accent fee-type-badge">اشتراك شهري</span>' : ""}${c.status === "closed" ? '<span class="badge badge-muted fee-type-badge">مغلق</span>' : ""}${c.withdrawn_at ? `<span class="badge badge-danger fee-type-badge" title="منسحب بتاريخ ${fmtDate(c.withdrawn_at)}">منسحب</span>` : ""}</div>
+          <div class="strong">${esc(c.name)} ${deliveryBadge(c.course_delivery_mode)}${c.fee_type === "monthly" ? '<span class="badge badge-accent fee-type-badge">اشتراك شهري</span>' : ""}${c.status === "closed" ? '<span class="badge badge-muted fee-type-badge">مغلق</span>' : ""}${c.withdrawn_at ? `<span class="badge badge-danger fee-type-badge" title="منسحب بتاريخ ${fmtDate(c.withdrawn_at)}">منسحب</span>` : ""}</div>
           <div class="muted small">${esc(c.course_name || "—")} · ${esc(c.teacher_name || "غير محدد")}</div>
         </div>`).join("")}
     </div>

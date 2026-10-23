@@ -1,0 +1,9 @@
+/* Online learning (LMS) styles. Kept separate from style.css so the LMS additions stay
+   easy to review; it reuses the same design tokens defined in style.css :root. */
+
+.badge-info { background: #DDE7F5; color: var(--primary); }
+
+/* A checkbox with its label on one line inside forms. */
+.check-line { display: flex; align-items: center; gap: 8px; font-size: 13.5px; margin: 0 0 12px; cursor: pointer; }
+/* #modal-root input sets width:100% on every input — beat it for checkboxes. */
+.check-line input[type=checkbox], #modal-root .check-line input[type=checkbox] { width: 16px; padding: 0; height: 16px; accent-color: var(--accent); margin: 0; flex-shrink: 0; }
