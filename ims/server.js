@@ -59,6 +59,8 @@ app.use("/api/attendance", requireAuth, adminOnly, require("./routes/attendance"
 app.use("/api/payments", requireAuth, adminOnly, require("./routes/payments"));
 app.use("/api/teacher-payments", requireAuth, adminOnly, require("./routes/teacherPayments"));
 app.use("/api/expenses", requireAuth, adminOnly, require("./routes/expenses"));
+app.use("/api/expense-categories", requireAuth, adminOnly, require("./routes/expenseCategories"));
+app.use("/api/assets", requireAuth, adminOnly, require("./routes/assets"));
 app.use("/api/accounts", requireAuth, adminOnly, require("./routes/accounts"));
 app.use("/api/dashboard", requireAuth, adminOnly, require("./routes/dashboard"));
 app.use("/api/admin/backup", requireAuth, requireRole("admin"), require("./routes/backup"));

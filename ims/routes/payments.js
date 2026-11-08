@@ -63,6 +63,50 @@ router.post("/", (req, res) => {
   res.json({ id: info.lastInsertRowid });
 });
 
+// Corrects a recorded payment (wrong amount, date, month or class). The student stays the
+// same — a payment entered for the wrong student is deleted and re-entered, so each
+// student's history only ever shows their own money. Balances are always recomputed from
+// the payments table, so an edit is reflected everywhere at once; the before/after values
+// go to the audit log.
+router.put("/:id", (req, res) => {
+  const existing = db.prepare("SELECT * FROM payments WHERE id = ?").get(req.params.id);
+  if (!existing) return res.status(404).json({ error: "الدفعة غير موجودة" });
+  const b = req.body || {};
+  const amount = Number(b.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || !b.date) {
+    return res.status(400).json({ error: "المبلغ والتاريخ مطلوبان" });
+  }
+  if (!isValidISODate(b.date)) return res.status(400).json({ error: "تاريخ غير صالح" });
+  const classId = b.classId ? Number(b.classId) : null;
+  let month = null;
+  if (classId) {
+    const cls = db
+      .prepare(
+        `SELECT c.fee_type FROM class_students cs JOIN classes cl ON cl.id = cs.class_id LEFT JOIN courses c ON c.id = cl.course_id
+         WHERE cs.class_id = ? AND cs.student_id = ?`
+      )
+      .get(classId, existing.student_id);
+    if (!cls) return res.status(400).json({ error: "الطالب غير مسجل في هذا الفصل" });
+    // A monthly subscription payment belongs to a month; a one-time course fee does not.
+    if (cls.fee_type === "monthly") {
+      month = b.month || null;
+      if (!month || !isValidMonth(month)) return res.status(400).json({ error: "الشهر مطلوب بصيغة صحيحة عند ربط الدفعة بفصل اشتراك شهري" });
+    }
+  }
+  const after = {
+    amount, date: b.date, method: b.method || "نقدًا", note: b.note || null, class_id: classId, month,
+  };
+  db.prepare("UPDATE payments SET amount = ?, date = ?, method = ?, note = ?, class_id = ?, month = ? WHERE id = ?")
+    .run(after.amount, after.date, after.method, after.note, after.class_id, after.month, existing.id);
+  audit.record(req, {
+    action: audit.ACTIONS.PAYMENT_EDIT, entity: "payment", entityId: existing.id,
+    summary: `تعديل دفعة الطالب #${existing.student_id}: ${existing.amount} → ${amount}`,
+    before: { amount: existing.amount, date: existing.date, method: existing.method, note: existing.note, class_id: existing.class_id, month: existing.month },
+    after,
+  });
+  res.json({ ok: true });
+});
+
 router.delete("/:id", (req, res) => {
   const existing = db.prepare("SELECT * FROM payments WHERE id = ?").get(req.params.id);
   if (!existing) return res.status(404).json({ error: "الدفعة غير موجودة" });

@@ -610,6 +610,57 @@ function initDb() {
     );
   `);
 
+  // --- Accounts: nested expense items ("folders") and fixed assets. ---
+  // An expense item can sit inside another item to any reasonable depth, e.g.
+  // فواتير / فواتير كهرباء. Expenses point at an item through expenses.category_id; the
+  // old free-text expenses.category column is kept as written (it becomes a historical
+  // label) so nothing that already reads it changes.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS expense_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      parent_id INTEGER REFERENCES expense_categories(id),
+      name TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_expense_categories_parent ON expense_categories(parent_id);
+
+    CREATE TABLE IF NOT EXISTS assets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      category TEXT,
+      quantity INTEGER NOT NULL DEFAULT 1,
+      purchase_date TEXT,
+      purchase_cost REAL NOT NULL DEFAULT 0,
+      current_value REAL,
+      location TEXT,
+      status TEXT NOT NULL DEFAULT 'active',
+      disposed_at TEXT,
+      note TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT
+    );
+  `);
+  ensureColumn("expenses", "category_id", "INTEGER REFERENCES expense_categories(id)");
+  ensureColumn("expenses", "updated_at", "TEXT");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category_id)");
+
+  // Link expenses recorded before items existed to a top-level item of the same name.
+  // Idempotent and additive: it only creates item rows and fills the NEW category_id
+  // column where it is still empty; no existing value is modified.
+  const unlinked = db
+    .prepare("SELECT DISTINCT TRIM(category) AS name FROM expenses WHERE category_id IS NULL AND TRIM(COALESCE(category, '')) != ''")
+    .all();
+  if (unlinked.length) {
+    db.transaction(() => {
+      for (const { name } of unlinked) {
+        let cat = db.prepare("SELECT id FROM expense_categories WHERE parent_id IS NULL AND name = ? COLLATE NOCASE").get(name);
+        if (!cat) cat = { id: db.prepare("INSERT INTO expense_categories (name) VALUES (?)").run(name).lastInsertRowid };
+        db.prepare("UPDATE expenses SET category_id = ? WHERE category_id IS NULL AND TRIM(category) = ?").run(cat.id, name);
+      }
+    })();
+  }
+
   // NOTE: attendance records outside a student's enrollment window are NO LONGER
   // deleted automatically at startup. That cleanup used to run unconditionally on
   // every boot, which meant a perfectly normal correction to an enrollment date could

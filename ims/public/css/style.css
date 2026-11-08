@@ -408,3 +408,38 @@ input[type=checkbox] { accent-color: var(--primary); }
   .ledger-table { min-width: 420px; }
 }
 
+
+/* ---------- Accounts: tabs, folder-style expense items, assets ---------- */
+.acc-tabs { display: flex; gap: 6px; margin: 4px 0 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.acc-tab { background: none; border: none; border-bottom: 3px solid transparent; padding: 9px 14px; font: inherit; font-weight: 700; color: var(--ink-muted); cursor: pointer; }
+.acc-tab.active { color: var(--primary-dark); border-bottom-color: var(--accent); }
+.acc-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 14px; }
+.acc-crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.acc-crumb { background: none; border: none; font: inherit; font-weight: 700; color: var(--primary); cursor: pointer; padding: 2px 4px; border-radius: 6px; overflow-wrap: anywhere; text-align: start; }
+.acc-crumb:hover { background: var(--surface-alt); }
+.acc-crumb:last-child { color: var(--primary-dark); }
+.acc-period { display: flex; gap: 6px; align-items: center; }
+.acc-period select, .acc-period input { padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font: inherit; }
+.acc-period input[type=number] { width: 90px; }
+.acc-headline { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.acc-total { font-size: 26px; font-weight: 700; color: var(--primary-dark); }
+.acc-folders, .acc-months { display: flex; flex-direction: column; gap: 8px; }
+.acc-folder { display: flex; align-items: stretch; gap: 4px; }
+.acc-folder-open, .acc-month { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; text-align: start; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; font: inherit; color: inherit; cursor: pointer; }
+.acc-folder-open:hover, .acc-month:hover { border-color: var(--accent); background: var(--surface); }
+.acc-folder-open:disabled { cursor: default; }
+.acc-month.active { border-color: var(--accent); background: var(--accent-light); }
+.acc-folder-top { display: flex; justify-content: space-between; gap: 8px; }
+.acc-folder-top > :first-child { overflow-wrap: anywhere; }
+.acc-folder-open .category-bar-track, .acc-month .category-bar-track { display: block; }
+.acc-folder-open .category-bar-fill, .acc-month .category-bar-fill { display: block; }
+.acc-folder-actions { display: flex; flex-direction: column; justify-content: center; }
+.acc-list-head { padding: 14px 16px 0; }
+@media (max-width: 720px) {
+  .acc-toolbar { flex-direction: column; align-items: stretch; }
+  .acc-period { width: 100%; }
+  .acc-period select, .acc-period input { flex: 1; min-width: 0; }
+  .acc-total { font-size: 22px; }
+  .acc-tab { flex: 1; padding: 9px 6px; font-size: 13px; }
+}
+.acc-stack { display: flex; flex-direction: column; gap: 16px; }

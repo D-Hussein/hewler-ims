@@ -150,6 +150,27 @@ admin credentials shown in the console on that first run (also saved to
   the total needed to catch up, plus a one-line status message ("جميع
   الرسوم مدفوعة" or "رسوم شهر X تستحق الدفع"). Their payment history
   there shows only the 3 most recent payments.
+  A recorded payment can be **corrected or deleted** (by admin/staff) from
+  the Payments page or the student's profile — amount, date, method, note,
+  class and month. The student's balance is recalculated at once and the
+  before/after values are written to the audit log. (A payment entered for
+  the wrong student is deleted and re-entered for the right one.)
+- **Accounts (الحسابات)** — this month's and all-time revenue, expenses
+  (including teacher salaries) and profit, plus:
+  - **Expenses by item, like folders** — expense items can contain
+    sub-items to any depth (up to 6 levels), e.g. `فواتير / فواتير كهرباء /
+    فاتورة الكهرباء - شهر 9`. Every item shows the total of everything
+    inside it; open an item to see its sub-items, a month-by-month
+    breakdown, and its expenses, for all time, one month or one year. Items
+    can be renamed and moved (their expenses follow) and deleted when empty;
+    every expense can be edited or deleted (audited). Expenses recorded
+    before items existed were placed under a top-level item of the same name.
+  - **Assets (الأصول)** — a register of the institute's devices, furniture
+    and equipment: category, quantity, purchase date and cost, estimated
+    current value, location, and status (in use / disposed). Shows totals
+    and value by category. Assets do not change the profit figures — if an
+    asset was paid from the institute's cash, record that payment as an
+    expense too.
 - **Printable invoices** — from a student's profile, print a formatted
   fee notice (شعار المعهد, original fee, discounted rate if one applies,
   total due, amount paid, remaining balance) for any one of their

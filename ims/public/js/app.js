@@ -629,8 +629,12 @@ async function renderStudentDetail(main, id) {
       <div class="card">
         <div class="card-header-row"><h3>سجل الدفعات</h3><button class="btn btn-sm" id="add-payment">+ تسجيل دفعة</button></div>
         ${s.payments.length === 0 ? emptyState("لا توجد دفعات مسجلة") : `
-        <table class="table"><thead><tr><th>التاريخ</th><th>الفصل / الشهر</th><th>طريقة الدفع</th><th style="text-align:end">المبلغ</th></tr></thead>
-        <tbody>${s.payments.map((p) => `<tr><td class="mono">${fmtDate(p.date)}</td><td class="muted small">${p.month ? fmtMonthShort(p.month) : "—"}</td><td>${esc(p.method || "")}</td><td class="mono" style="text-align:end">${fmtMoney(p.amount)}</td></tr>`).join("")}</tbody></table>`}
+        <table class="table"><thead><tr><th>التاريخ</th><th>الفصل / الشهر</th><th>طريقة الدفع</th><th style="text-align:end">المبلغ</th><th></th></tr></thead>
+        <tbody>${s.payments.map((p) => {
+          const cls = s.classes.find((c) => c.id === p.class_id);
+          return `<tr><td class="mono">${fmtDate(p.date)}</td><td class="muted small">${cls ? esc(cls.name) + (p.month ? " · " : "") : ""}${p.month ? fmtMonthShort(p.month) : cls ? "" : "—"}</td><td>${esc(p.method || "")}</td><td class="mono" style="text-align:end">${fmtMoney(p.amount)}</td>
+            <td style="text-align:end;white-space:nowrap"><button class="icon-btn pay-edit-btn" data-id="${p.id}" title="تعديل" aria-label="تعديل الدفعة">✎</button><button class="icon-btn pay-del-btn" data-id="${p.id}" title="حذف" aria-label="حذف الدفعة">🗑</button></td></tr>`;
+        }).join("")}</tbody></table>`}
       </div>
     </div>
     ${renderCompletionsCard(s.completions)}
@@ -651,6 +655,17 @@ async function renderStudentDetail(main, id) {
   document.getElementById("add-payment").addEventListener("click", () => {
     openPaymentForm({ fixed: true, studentId: s.id, studentName: s.name }, () => renderStudentDetail(main, id));
   });
+  main.querySelectorAll(".pay-edit-btn").forEach((b) => b.addEventListener("click", () => {
+    const p = s.payments.find((x) => String(x.id) === b.dataset.id);
+    openPaymentForm({ fixed: true, studentId: s.id, studentName: s.name, classId: p.class_id, month: p.month, payment: p }, () => renderStudentDetail(main, id));
+  }));
+  main.querySelectorAll(".pay-del-btn").forEach((b) => b.addEventListener("click", () => {
+    const p = s.payments.find((x) => String(x.id) === b.dataset.id);
+    confirmDialog("حذف سجل هذه الدفعة؟", `${fmtMoney(p.amount)} بتاريخ ${fmtDate(p.date)} — يُعاد حساب الرصيد ويُسجَّل الحذف في سجل العمليات.`, async () => {
+      await api("/payments/" + p.id, { method: "DELETE" });
+      renderStudentDetail(main, id);
+    });
+  }));
   main.querySelectorAll(".edit-enroll-btn").forEach((b) => b.addEventListener("click", () => {
     openEnrollDateForm(b.dataset.class, s.id, b.dataset.date, () => renderStudentDetail(main, id));
   }));
@@ -2040,18 +2055,21 @@ async function openPaymentForm(opts, onSaved) {
   if (!opts.fixed) students = await api("/students");
   const studentOptionsHtml = students.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
 
-  openModal("تسجيل دفعة" + (opts.fixed ? " · " + opts.studentName : ""), `
+  const editing = opts.payment || null; // edit mode: correct an existing payment
+  const methods = editing && editing.method && !METHOD_OPTIONS.includes(editing.method) ? [...METHOD_OPTIONS, editing.method] : METHOD_OPTIONS;
+  openModal((editing ? "تعديل دفعة" : "تسجيل دفعة") + (opts.fixed ? " · " + opts.studentName : ""), `
     ${opts.fixed ? "" : `<div class="field"><label>الطالب *</label><select id="f-student"><option value="">اختر طالبًا…</option>${studentOptionsHtml}</select></div>`}
     <div class="field" id="class-field-wrap"><label>الفصل (اختياري لدفعات الاشتراك الشهري)</label><select id="f-class"><option value="">بدون ربط (دفعة عامة)</option></select></div>
     <div class="field hidden" id="month-field-wrap"><label>الشهر *</label><input type="month" id="f-month" /></div>
     <div class="form-grid-2">
       <div class="field"><label>المبلغ *</label><input type="number" step="0.01" id="f-amount" placeholder="0.00" /></div>
-      <div class="field"><label>التاريخ *</label><input type="date" id="f-date" value="${todayISO()}" /></div>
-      <div class="field"><label>طريقة الدفع</label><select id="f-method">${METHOD_OPTIONS.map((m) => `<option>${m}</option>`).join("")}</select></div>
+      <div class="field"><label>التاريخ *</label><input type="date" id="f-date" value="${esc(editing ? editing.date : todayISO())}" /></div>
+      <div class="field"><label>طريقة الدفع</label><select id="f-method">${methods.map((m) => `<option ${editing && editing.method === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
     </div>
-    <div class="field"><label>ملاحظة</label><input id="f-note" /></div>
+    <div class="field"><label>ملاحظة</label><input id="f-note" value="${esc(editing ? editing.note || "" : "")}" /></div>
+    ${editing ? '<div class="field-hint">يُعاد حساب رصيد الطالب تلقائيًا، ويُسجَّل التعديل (القيمة قبل وبعد) في سجل العمليات.</div>' : ""}
     <div id="form-error" class="error-text hidden"></div>
-    <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إلغاء</button><button class="btn btn-primary" id="save-btn">حفظ الدفعة</button></div>
+    <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إلغاء</button><button class="btn btn-primary" id="save-btn">${editing ? "حفظ التعديل" : "حفظ الدفعة"}</button></div>
   `, 480);
 
   document.getElementById("cancel-btn").addEventListener("click", closeModal);
@@ -2063,10 +2081,13 @@ async function openPaymentForm(opts, onSaved) {
   let monthlyClasses = [];
   let amountAuto = false;
 
+  let oneTimeLinked = null; // when editing a payment already tied to a one-time-fee class
   function populateClasses(classes) {
     monthlyClasses = classes.filter((c) => c.fee_type === "monthly");
+    oneTimeLinked = editing && editing.class_id ? classes.find((c) => c.id === editing.class_id && c.fee_type !== "monthly") || null : null;
     classSelect.innerHTML = `<option value="">بدون ربط (دفعة عامة)</option>` +
-      monthlyClasses.map((c) => `<option value="${c.id}">${esc(c.name)} — ${fmtMoney(c.effectiveFee)}/شهريًا</option>`).join("");
+      monthlyClasses.map((c) => `<option value="${c.id}">${esc(c.name)} — ${fmtMoney(c.effectiveFee)}/شهريًا</option>`).join("") +
+      (oneTimeLinked ? `<option value="${oneTimeLinked.id}">${esc(oneTimeLinked.name)} — رسوم لمرة واحدة</option>` : "");
     if (opts.classId) classSelect.value = opts.classId;
     onClassOrMonthChange();
   }
@@ -2080,7 +2101,7 @@ async function openPaymentForm(opts, onSaved) {
   }
   function onClassOrMonthChange() {
     const cid = classSelect.value;
-    if (cid) {
+    if (cid && !(oneTimeLinked && String(oneTimeLinked.id) === cid)) {
       monthWrap.classList.remove("hidden");
       if (!monthInput.value) monthInput.value = opts.month || todayISO().slice(0, 7);
       if (!amountInput.value || amountAuto) {
@@ -2110,6 +2131,7 @@ async function openPaymentForm(opts, onSaved) {
 
   if (opts.amount) amountInput.value = opts.amount;
   if (opts.month) monthInput.value = opts.month;
+  if (editing) { amountInput.value = editing.amount; amountAuto = false; }
 
   document.getElementById("save-btn").addEventListener("click", async (ev) => {
     const btn = ev.currentTarget;
@@ -2118,12 +2140,14 @@ async function openPaymentForm(opts, onSaved) {
     const amount = parseFloat(val("f-amount"));
     const date = val("f-date");
     const classId = classSelect.value || null;
-    const month = classId ? monthInput.value : null;
+    const isOneTime = oneTimeLinked && String(oneTimeLinked.id) === classId;
+    const month = classId && !isOneTime ? monthInput.value : null;
     if (!studentId || !amount || amount <= 0 || !date) return showFormError("الطالب والمبلغ والتاريخ مطلوبة");
-    if (classId && !month) return showFormError("الشهر مطلوب عند ربط الدفعة بفصل اشتراك شهري");
+    if (classId && !isOneTime && !month) return showFormError("الشهر مطلوب عند ربط الدفعة بفصل اشتراك شهري");
     btn.disabled = true;
     try {
-      await api("/payments", { method: "POST", body: JSON.stringify({ studentId, amount, date, method: val("f-method"), note: val("f-note"), classId, month }) });
+      if (editing) await api("/payments/" + editing.id, { method: "PUT", body: JSON.stringify({ amount, date, method: val("f-method"), note: val("f-note"), classId, month }) });
+      else await api("/payments", { method: "POST", body: JSON.stringify({ studentId, amount, date, method: val("f-method"), note: val("f-note"), classId, month }) });
       closeModal(); onSaved();
     } catch (e) { showFormError(e.message); btn.disabled = false; }
   });
@@ -2154,7 +2178,11 @@ async function renderPayments(main) {
       <tr><td class="rowno">${String(i + 1).padStart(2, "0")}</td><td class="strong">${esc(p.student_name)}</td><td class="mono">${fmtDate(p.date)}</td>
       <td class="muted small">${p.class_name ? esc(p.class_name) + (p.month ? " · " + fmtMonthShort(p.month) : "") : "—"}</td>
       <td>${esc(p.method || "")}</td><td class="muted">${esc(p.note || "—")}</td><td class="mono" style="text-align:end">${fmtMoney(p.amount)}</td>
-      <td style="text-align:end"><button class="icon-btn del-btn" data-id="${p.id}">🗑</button></td></tr>`).join("");
+      <td style="text-align:end;white-space:nowrap"><button class="icon-btn edit-btn" data-id="${p.id}" title="تعديل" aria-label="تعديل الدفعة">✎</button><button class="icon-btn del-btn" data-id="${p.id}" title="حذف" aria-label="حذف الدفعة">🗑</button></td></tr>`).join("");
+    body.querySelectorAll(".edit-btn").forEach((b) => b.addEventListener("click", () => {
+      const p = list.find((x) => x.id == b.dataset.id);
+      openPaymentForm({ fixed: true, studentId: p.student_id, studentName: p.student_name, classId: p.class_id, month: p.month, payment: p }, () => renderPayments(main));
+    }));
     body.querySelectorAll(".del-btn").forEach((b) => b.addEventListener("click", () => {
       const p = list.find((x) => x.id == b.dataset.id);
       confirmDialog("حذف سجل هذه الدفعة؟", `${p.student_name} · ${fmtMoney(p.amount)} بتاريخ ${fmtDate(p.date)}`, async () => { await api("/payments/" + p.id, { method: "DELETE" }); renderPayments(main); });
@@ -2165,95 +2193,9 @@ async function renderPayments(main) {
   document.getElementById("add-payment").addEventListener("click", () => openPaymentForm({ fixed: false }, () => renderPayments(main)));
 }
 
-/* ============================== ACCOUNTS ============================== */
-function renderCategoryBreakdown(summary) {
-  const rows = [{ category: "رواتب المعلمين", total: summary.allTime.payroll }, ...summary.expensesByCategory];
-  const filtered = rows.filter((r) => r.total > 0);
-  if (filtered.length === 0) return emptyState("لا توجد مصروفات مسجلة بعد");
-  const max = Math.max(...filtered.map((r) => r.total), 1);
-  return `<div class="category-breakdown">${filtered.map((r) => `
-    <div class="category-row">
-      <div class="category-row-top"><span>${esc(r.category)}</span><span class="mono">${fmtMoney(r.total)}</span></div>
-      <div class="category-bar-track"><div class="category-bar-fill" style="width:${Math.round((r.total / max) * 100)}%"></div></div>
-    </div>`).join("")}</div>`;
-}
-
-function openExpenseForm(onSaved) {
-  const suggestions = ["إيجار", "كهرباء ومياه", "صيانة", "قرطاسية ولوازم", "تسويق وإعلان", "إنترنت واتصالات", "رواتب إدارية", "أخرى"];
-  openModal("إضافة مصروف", `
-    <div class="field"><label>البند *</label>
-      <input id="f-category" list="category-suggestions" placeholder="مثال: إيجار" />
-      <datalist id="category-suggestions">${suggestions.map((s) => `<option value="${esc(s)}">`).join("")}</datalist>
-    </div>
-    <div class="form-grid-2">
-      <div class="field"><label>المبلغ *</label><input type="number" step="0.01" id="f-amount" placeholder="0.00" /></div>
-      <div class="field"><label>التاريخ *</label><input type="date" id="f-date" value="${todayISO()}" /></div>
-    </div>
-    <div class="field"><label>ملاحظة</label><input id="f-note" /></div>
-    <div id="form-error" class="error-text hidden"></div>
-    <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إلغاء</button><button class="btn btn-primary" id="save-btn">حفظ المصروف</button></div>
-  `, 440);
-  document.getElementById("cancel-btn").addEventListener("click", closeModal);
-  document.getElementById("save-btn").addEventListener("click", async () => {
-    const category = val("f-category");
-    const amount = parseFloat(val("f-amount"));
-    const date = val("f-date");
-    if (!category || !amount || amount <= 0 || !date) return showFormError("البند والمبلغ والتاريخ مطلوبة");
-    try {
-      await api("/expenses", { method: "POST", body: JSON.stringify({ category, amount, date, note: val("f-note") }) });
-      closeModal(); onSaved();
-    } catch (e) { showFormError(e.message); }
-  });
-}
-
-async function renderAccounts(main) {
-  const [summary, expenses] = await Promise.all([api("/accounts/summary"), api("/expenses")]);
-
-  main.innerHTML = `
-    <div class="section-header">
-      <div><div class="eyebrow">الوضع المالي</div><h2>الحسابات</h2></div>
-      <div class="actions"><button class="btn btn-primary" id="add-expense">+ إضافة مصروف</button></div>
-    </div>
-
-    <div class="accounts-subhead">هذا الشهر</div>
-    <div class="stat-grid">
-      ${statCard("الإيرادات", fmtMoney(summary.thisMonth.revenue), "", "success")}
-      ${statCard("المصروفات", fmtMoney(summary.thisMonth.totalExpenses), "", "danger")}
-      ${statCard("الربح", fmtMoney(summary.thisMonth.profit), "", summary.thisMonth.profit >= 0 ? "success" : "danger")}
-    </div>
-
-    <div class="accounts-subhead">الإجمالي (منذ البداية)</div>
-    <div class="stat-grid">
-      ${statCard("الإيرادات", fmtMoney(summary.allTime.revenue), "", "success")}
-      ${statCard("المصروفات", fmtMoney(summary.allTime.totalExpenses), "", "danger")}
-      ${statCard("الربح", fmtMoney(summary.allTime.profit), "", summary.allTime.profit >= 0 ? "success" : "danger")}
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <h3>المصروفات حسب البند</h3>
-        ${renderCategoryBreakdown(summary)}
-      </div>
-      <div class="card">
-        <div class="card-header-row"><h3>سجل المصروفات</h3><input class="search-input" id="search" placeholder="بحث في البنود…" /></div>
-        <div id="expenses-table"></div>
-      </div>
-    </div>`;
-
-  function draw(list) {
-    const wrap = document.getElementById("expenses-table");
-    if (list.length === 0) { wrap.innerHTML = emptyState("لا توجد مصروفات مسجلة"); return; }
-    wrap.innerHTML = `<table class="table"><thead><tr><th>#</th><th>البند</th><th>التاريخ</th><th>ملاحظة</th><th style="text-align:end">المبلغ</th><th></th></tr></thead>
-      <tbody>${list.map((e, i) => `<tr><td class="rowno">${String(i + 1).padStart(2, "0")}</td><td class="strong">${esc(e.category)}</td><td class="mono">${fmtDate(e.date)}</td><td class="muted">${esc(e.note || "—")}</td><td class="mono" style="text-align:end">${fmtMoney(e.amount)}</td><td style="text-align:end"><button class="icon-btn del-btn" data-id="${e.id}">🗑</button></td></tr>`).join("")}</tbody></table>`;
-    wrap.querySelectorAll(".del-btn").forEach((b) => b.addEventListener("click", () => {
-      const e = list.find((x) => x.id == b.dataset.id);
-      confirmDialog("حذف سجل هذا المصروف؟", `${e.category} · ${fmtMoney(e.amount)} بتاريخ ${fmtDate(e.date)}`, async () => { await api("/expenses/" + e.id, { method: "DELETE" }); renderAccounts(main); });
-    }));
-  }
-  draw(expenses);
-  document.getElementById("search").addEventListener("input", (e) => { const q = e.target.value.toLowerCase(); draw(expenses.filter((x) => (x.category + " " + (x.note || "")).toLowerCase().includes(q))); });
-  document.getElementById("add-expense").addEventListener("click", () => openExpenseForm(() => renderAccounts(main)));
-}
+/* ============================== ACCOUNTS ==============================
+   The accounts page (expenses by nested item, monthly view, assets register) lives in
+   public/js/accounts.js — renderAccounts() is defined there. */
 
 /* ============================== TEACHER PORTAL ============================== */
 async function renderTeacherPayroll(main) {

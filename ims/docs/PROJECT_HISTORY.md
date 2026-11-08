@@ -19,6 +19,13 @@ every task; this file holds the *why* and the history behind them.
 7. Per-course student discounts (replace, not stack) + time-proportional schedule grid.
 8. Bug: schedule edit/delete buttons clipped on short lessons — pinned inside the card.
 9. Repository preparation: `DATA_DIR`, `npm test` suite, CLAUDE.md, CI.
+10. Online learning (LMS, phases 0–9) — see `ONLINE_LEARNING_IMPLEMENTATION_PLAN.md`;
+    release audit + full backup/restore (`npm run backup|restore`) — `LMS_RELEASE_READINESS.md`.
+11. Finance: student payments editable (and deletable from the profile too); nested
+    expense items ("folders") with per-item and per-month reports; editable expenses;
+    fixed-assets register in Accounts. Legacy free-text expense items were linked at
+    startup to a top-level item of the same name — only the new `category_id` column
+    is filled, no existing value is modified (idempotent).
 
 ## Audit findings and how they were closed
 - SEC-01 hardcoded JWT fallback (forged admin tokens worked) → `utils/secret.js`; prod refuses weak/missing secret, dev generates `data/.jwt-secret`.

@@ -22,7 +22,7 @@ Node ≥20 + Express + better-sqlite3 · vanilla JS SPA with hash routing · JWT
 - `middleware/auth.js` — `requireAuth` (JWT + `password_version` check), `requireRole`
 - `routes/*.js` — one file per area; `meTeacher.js` / `meStudent.js` = portals; `public.js` = the only unauthenticated data (student count)
 - `utils/` — `dates.js` (billing engine), `discounts.js` (per-course discount resolver), `payroll.js`, `validate.js`, `clock.js` (APP_TIMEZONE), `audit.js`, `loginThrottle.js`, `accounts.js`, `secret.js`
-- `public/js/app.js` — the whole frontend (~2.8k lines); `public/css/style.css` (app) + `welcome.css` (landing page)
+- `public/js/app.js` — the frontend core (~2.8k lines); accounts page in `public/js/accounts.js`; `public/css/style.css` (app) + `welcome.css` (landing page)
 - `tests/` — `node:test` suite; each run uses a temp `DATA_DIR`, never `./data`
 - Deep history, decisions and known limitations: `docs/PROJECT_HISTORY.md` (read when relevant, not every task)
 - Online learning (LMS): plan + per-phase log `docs/ONLINE_LEARNING_IMPLEMENTATION_PLAN.md`, external setup `docs/LMS_SETUP.md`.
@@ -37,6 +37,7 @@ Node ≥20 + Express + better-sqlite3 · vanilla JS SPA with hash routing · JWT
 - **Attendance**: a student exists in a session only within their enrolment window. Teachers may record *today* only (server-enforced). Statuses: present/late/absent.
 - **Calendar day vs instant**: "today"/"this month" come from `utils/clock.js` (APP_TIMEZONE); timestamps are UTC ISO.
 - Student API: own free-text note is `notes`; teacher notes are `teacherNotes` (a past bug overwrote notes — keep them separate).
+- **Accounts**: expense items are a tree (`expense_categories.parent_id`); an item's total always includes its whole sub-tree; items are deleted only when empty; `expenses.category` (free text) is a historical label — reports use `category_id`. Assets (`assets`) never enter profit. Payment/expense edits keep the student fixed and are audited (before/after).
 - **LMS access**: students reach content only via `/api/learn` + `studentLessonAccess()` (404 = must not know it exists, 403 = locked). Teachers manage only courses of classes they teach. Correct quiz answers never go to a student before submission. Videos are never stored locally (provider reference only).
 
 ## Security invariants (never weaken)
