@@ -138,3 +138,16 @@ a.st-deck:hover { border-color: var(--accent); }
   .pr-match { gap: 8px; }
   .pr-opt { padding: 11px 10px; font-size: 15px; }
 }
+
+/* ---------- assignments ---------- */
+.st-assign-card { margin-bottom: 16px; }
+.st-assign-card h3 { margin-top: 0; }
+.st-done-list { margin-top: 10px; }
+.st-done-list summary { cursor: pointer; }
+.st-submission { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; align-items: flex-start; }
+.st-sub-text { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; width: 100%; max-height: 360px; overflow: auto; font-family: inherit; }
+.st-feedback { background: var(--accent-light); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.lms-lesson-link .badge { flex-shrink: 0; }
+@media (max-width: 720px) {
+  .st-report th:nth-child(4), .st-report td:nth-child(4) { display: none; }
+}

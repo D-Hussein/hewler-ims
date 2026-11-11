@@ -163,6 +163,7 @@ function applyReview(studentId, r) {
     db.prepare("INSERT INTO study_review_log (student_id, card_id, direction, rating, was_new, reviewed_at, client_id) VALUES (?,?,?,?,?,?,?)")
       .run(studentId, cardId, direction, rating, state ? 0 : 1, atIso, clientId);
     earned = points.award(studentId, deck.course_id, "review", `${cardId}:${direction}:${todayISO(at)}`);
+    if (!state) earned += require("./assignments").onDeckReviewed(studentId, deck.id);
   })();
   return { ok: true, dueAt: next.due_at, intervalDays: next.interval_days, points: earned };
 }

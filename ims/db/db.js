@@ -847,6 +847,47 @@ function initDb() {
     );
   `);
 
+  // --- Study tools S3: assignments ---
+  // Given to one class. kind: practice (a practice set, done when finished, optionally
+  // with a minimum score) · deck (study every card of a deck at least once) ·
+  // submission (the student hands in text and/or an image/audio file).
+  // A teacher sees only completion and score per student — not the student's other study.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS study_assignments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course_id INTEGER NOT NULL REFERENCES courses(id),
+      class_id INTEGER NOT NULL REFERENCES classes(id),
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      instructions TEXT,
+      practice_set_id INTEGER REFERENCES practice_sets(id),
+      deck_id INTEGER REFERENCES study_decks(id),
+      min_score INTEGER,
+      due_date TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_study_assignments_class ON study_assignments(class_id);
+
+    CREATE TABLE IF NOT EXISTS study_assignment_status (
+      assignment_id INTEGER NOT NULL REFERENCES study_assignments(id),
+      student_id INTEGER NOT NULL REFERENCES students(id),
+      completed_at TEXT,
+      score_percent INTEGER,
+      submission_text TEXT,
+      submission_image_id INTEGER REFERENCES media_files(id),
+      submission_audio_id INTEGER REFERENCES media_files(id),
+      submitted_at TEXT,
+      feedback TEXT,
+      reviewed_at TEXT,
+      reviewed_by INTEGER REFERENCES users(id),
+      reminded_at TEXT,
+      PRIMARY KEY (assignment_id, student_id)
+    );
+  `);
+
   // --- First-admin bootstrap ---
   // There is deliberately no hardcoded default password. If ADMIN_PASSWORD is supplied
   // it is used; otherwise a strong random one is generated for this installation only,

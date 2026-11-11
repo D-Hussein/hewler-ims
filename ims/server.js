@@ -81,6 +81,8 @@ app.use("/api/study", require("./routes/study"));
 app.use("/api/study-manage", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/studyManage"));
 app.use("/api/practice", require("./routes/practice"));
 app.use("/api/practice-manage", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/practiceManage"));
+app.use("/api/assignments", require("./routes/assignments"));
+app.use("/api/assignments-manage", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/assignmentsManage"));
 app.use("/api/media", require("./routes/media"));
 // Students reach course content only through this router, which re-checks enrolment and
 // the lesson release rules on every request.
@@ -136,6 +138,7 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 4000;
 // In-app reminders shortly before live lessons (see utils/live.js).
 require("./utils/live").startReminderLoop();
+require("./utils/assignments").startReminderLoop();
 
 app.listen(PORT, () => {
   console.log(`التوقيت المعتمد للنظام: ${describeTimeZone()}  (عدّله عبر APP_TIMEZONE)`);

@@ -56,6 +56,7 @@ const ACTIONS = {
   POST_MODERATE: "lms.post_moderate",
   LIVE_RESCHEDULE: "live.reschedule",
   LIVE_CANCEL: "live.cancel",
+  ASSIGNMENT_REVIEW: "assignment.review",
 };
 
 function actorFrom(req) {
