@@ -44,9 +44,9 @@ function studyDir(text) { return /[؀-ۿ]/.test(text || "") ? "rtl" : (/[A-Za-z]
 
 function studySideHTML(side, mode) {
   return `<div class="st-side" dir="${studyDir(side.text)}">
-    ${side.image ? `<img class="st-img" src="${esc(side.image)}" alt="" loading="lazy" />` : ""}
+    ${side.image ? `<img class="st-img" src="${esc(absUrl(side.image))}" alt="" loading="lazy" />` : ""}
     ${side.text ? `<div class="st-text">${studyRich(side.text, mode)}</div>` : ""}
-    ${side.audio ? `<audio class="st-audio" controls preload="none" src="${esc(side.audio)}"></audio>` : ""}
+    ${side.audio ? `<audio class="st-audio" controls preload="none" src="${esc(absUrl(side.audio))}"></audio>` : ""}
   </div>`;
 }
 
@@ -131,7 +131,7 @@ function studyCardForm(ctx) {
     for (const side of ["front", "back"]) for (const kind of ["image", "audio"]) {
       const key = side + (kind === "image" ? "Image" : "Audio");
       const el = document.getElementById(`mp-${side}-${kind}`);
-      el.innerHTML = media[key + "Id"] ? `${kind === "image" ? `<img src="${esc(media[key])}" alt="" />` : `<audio controls preload="none" src="${esc(media[key])}"></audio>`}<button type="button" class="icon-btn st-rm" data-key="${key}" title="إزالة">✕</button>` : "";
+      el.innerHTML = media[key + "Id"] ? `${kind === "image" ? `<img src="${esc(absUrl(media[key]))}" alt="" />` : `<audio controls preload="none" src="${esc(absUrl(media[key]))}"></audio>`}<button type="button" class="icon-btn st-rm" data-key="${key}" title="إزالة">✕</button>` : "";
     }
     document.querySelectorAll(".st-rm").forEach((b) => b.addEventListener("click", () => { media[b.dataset.key + "Id"] = null; media[b.dataset.key] = null; drawMedia(); drawPreview(); }));
   }

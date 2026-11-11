@@ -53,7 +53,7 @@ async function renderAssignmentStudent(main, id, sub) {
     const s = a.submission;
     action = `${s ? `<div class="st-submission"><div class="muted small">سلّمت في ${esc(fmtDateTime(s.submittedAt))}</div>
         ${s.text ? `<div class="st-sub-text" dir="auto">${esc(s.text)}</div>` : ""}
-        ${s.image ? `<img class="st-img" src="${esc(s.image)}" alt="" />` : ""}${s.audio ? `<audio controls preload="none" src="${esc(s.audio)}"></audio>` : ""}</div>` : ""}
+        ${s.image ? `<img class="st-img" src="${esc(absUrl(s.image))}" alt="" />` : ""}${s.audio ? `<audio controls preload="none" src="${esc(absUrl(s.audio))}"></audio>` : ""}</div>` : ""}
       ${a.reviewedAt ? `<div class="st-feedback"><div class="strong">ملاحظات المعلم${a.scorePercent !== null ? ` · <span class="mono">${a.scorePercent}%</span>` : ""}</div>${a.feedback ? `<div dir="auto">${esc(a.feedback)}</div>` : ""}</div>`
         : `<button class="btn btn-primary" id="as-submit">${s ? "تعديل التسليم" : "سلّم الوظيفة"}</button>`}`;
   }
@@ -78,8 +78,8 @@ function assignmentSubmitForm(a, onSaved) {
     <div id="form-error" class="error-text hidden"></div>
     <div class="modal-actions"><button class="btn btn-ghost" id="cancel-btn">إلغاء</button><button class="btn btn-primary" id="save-btn">تسليم</button></div>`, 560);
   function draw() {
-    document.getElementById("mp-image").innerHTML = media.imageId ? `<img src="${esc(media.image)}" alt="" /><button type="button" class="icon-btn" id="rm-img">✕</button>` : "";
-    document.getElementById("mp-audio").innerHTML = media.audioId ? `<audio controls preload="none" src="${esc(media.audio)}"></audio><button type="button" class="icon-btn" id="rm-aud">✕</button>` : "";
+    document.getElementById("mp-image").innerHTML = media.imageId ? `<img src="${esc(absUrl(media.image))}" alt="" /><button type="button" class="icon-btn" id="rm-img">✕</button>` : "";
+    document.getElementById("mp-audio").innerHTML = media.audioId ? `<audio controls preload="none" src="${esc(absUrl(media.audio))}"></audio><button type="button" class="icon-btn" id="rm-aud">✕</button>` : "";
     const ri = document.getElementById("rm-img"); if (ri) ri.onclick = () => { media.imageId = null; draw(); };
     const ra = document.getElementById("rm-aud"); if (ra) ra.onclick = () => { media.audioId = null; draw(); };
   }
@@ -215,8 +215,8 @@ async function renderAssignmentReport(main, id) {
     openModal(`تسليم ${s.name}`, `
       <div class="muted small">سُلّم في ${esc(fmtDateTime(sub.submittedAt))}${s.late ? " · متأخر" : ""}</div>
       ${sub.text ? `<div class="st-sub-text" dir="auto">${esc(sub.text)}</div>` : ""}
-      ${sub.image ? `<img class="st-img" src="${esc(sub.image)}" alt="" style="display:block;margin:10px auto" />` : ""}
-      ${sub.audio ? `<audio controls src="${esc(sub.audio)}" style="width:100%"></audio>` : ""}
+      ${sub.image ? `<img class="st-img" src="${esc(absUrl(sub.image))}" alt="" style="display:block;margin:10px auto" />` : ""}
+      ${sub.audio ? `<audio controls src="${esc(absUrl(sub.audio))}" style="width:100%"></audio>` : ""}
       <div class="form-grid-2" style="margin-top:12px"><div class="field"><label>النتيجة (اختياري) %</label><input type="number" min="0" max="100" id="f-score" value="${esc(s.scorePercent === null ? "" : s.scorePercent)}" /></div></div>
       <div class="field"><label>ملاحظاتك للطالب</label><textarea id="f-fb" rows="3">${esc(s.feedback || "")}</textarea></div>
       <div id="form-error" class="error-text hidden"></div>

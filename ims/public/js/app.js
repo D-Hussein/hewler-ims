@@ -2721,7 +2721,7 @@ async function loadWelcomeStats() {
   welcomeStatsLoaded = true;
   try {
     // Deliberately a plain fetch with no token: this is a public, aggregate-only endpoint.
-    const res = await fetch("/api/public/stats");
+    const res = await fetch(API_BASE + "/public/stats");
     if (!res.ok) return;
     const n = Number((await res.json()).totalStudents);
     // A "join 1 student" line reads badly, so the sentence only appears from 3 upward.
@@ -2754,6 +2754,8 @@ function showScan() {
 }
 function showApp() {
   clearEntryHint();
+  // Remembered so the app can still open without a connection (offline study).
+  try { localStorage.setItem("ims_user", JSON.stringify(CURRENT_USER)); } catch (e) { /* storage blocked */ }
   // The app itself lives at "/" (with #/ routes). Coming from /login, drop that path
   // so the address bar and refreshes behave exactly as before.
   if (location.pathname !== "/") history.replaceState(null, "", "/" + location.hash);
@@ -2862,8 +2864,11 @@ document.getElementById("change-password-btn").addEventListener("click", () => {
   openChangePasswordForm();
 });
 
-document.getElementById("logout-btn").addEventListener("click", () => {
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  // Offline study data belongs to this account only (public/js/offline.js).
+  if (window.offlineBeforeLogout && !(await window.offlineBeforeLogout())) return;
   clearToken();
+  try { localStorage.removeItem("ims_user"); } catch (e) { /* ignore */ }
   CURRENT_USER = null;
   history.replaceState(null, "", "/login");
   showLogin();
@@ -2899,8 +2904,16 @@ async function boot() {
     CURRENT_USER = await api("/auth/me");
     showApp();
   } catch (e) {
+    // No connection: keep the session and open with the remembered profile, so a
+    // student can still review the cards stored on the device.
+    if (e.offline) {
+      let cached = null;
+      try { cached = JSON.parse(localStorage.getItem("ims_user") || "null"); } catch (x) { /* ignore */ }
+      if (cached) { CURRENT_USER = cached; showApp(); return; }
+    }
     clearToken();
     route();
   }
 }
-boot();
+// After every script has run (study/offline modules hook into functions defined here).
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();

@@ -155,8 +155,8 @@ function practiceQuestionForm(set, q, onSaved) {
     }; });
   }
   function drawMedia() {
-    document.getElementById("mp-image").innerHTML = media.imageId ? `<img src="${esc(media.image)}" alt="" /><button type="button" class="icon-btn" id="rm-img">✕</button>` : "";
-    document.getElementById("mp-audio").innerHTML = media.audioId ? `<audio controls preload="none" src="${esc(media.audio)}"></audio><button type="button" class="icon-btn" id="rm-aud">✕</button>` : "";
+    document.getElementById("mp-image").innerHTML = media.imageId ? `<img src="${esc(absUrl(media.image))}" alt="" /><button type="button" class="icon-btn" id="rm-img">✕</button>` : "";
+    document.getElementById("mp-audio").innerHTML = media.audioId ? `<audio controls preload="none" src="${esc(absUrl(media.audio))}"></audio><button type="button" class="icon-btn" id="rm-aud">✕</button>` : "";
     const ri = document.getElementById("rm-img"); if (ri) ri.onclick = () => { media.imageId = null; drawMedia(); };
     const ra = document.getElementById("rm-aud"); if (ra) ra.onclick = () => { media.audioId = null; drawMedia(); };
   }
@@ -235,9 +235,9 @@ async function renderPracticeTake(main, setId, opts) {
       <div class="pr-stage">
         ${retried.has(q.id) ? '<div class="pr-again muted small">↻ محاولة أخرى (لا تؤثر على النتيجة)</div>' : ""}
         <div class="pr-prompt" dir="${studyDir(q.prompt)}">
-          ${q.image ? `<img class="st-img" src="${esc(q.image)}" alt="" />` : ""}
+          ${q.image ? `<img class="st-img" src="${esc(absUrl(q.image))}" alt="" />` : ""}
           ${q.type === "cloze" ? practiceClozeHTML(q) : `<div class="st-text">${studyRich(q.prompt, "back")}</div>`}
-          ${q.audio ? `<audio class="st-audio" controls preload="none" src="${esc(q.audio)}"></audio>` : ""}
+          ${q.audio ? `<audio class="st-audio" controls preload="none" src="${esc(absUrl(q.audio))}"></audio>` : ""}
         </div>
         <div class="pr-answer" id="pr-answer">${q.type === "cloze" ? "" : practiceWidgetHTML(q)}</div>
       </div>

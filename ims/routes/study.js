@@ -168,6 +168,26 @@ router.post("/review", (req, res) => {
   res.json(out);
 });
 
+// Offline support: the device downloads a pack, reviews without a connection, and sends
+// its ratings back in the order they happened. Each rating carries a clientId, so a
+// batch that is sent twice (lost response, retry) is applied only once.
+router.get("/offline-pack", (req, res) => res.json(cards.offlinePack(req.sid)));
+
+router.post("/review/batch", (req, res) => {
+  const list = (req.body || {}).reviews;
+  if (!Array.isArray(list) || list.length > 500) return res.status(400).json({ error: "دفعة المراجعات غير صالحة" });
+  const sorted = list.slice().sort((a, b) => String(a.reviewedAt || "").localeCompare(String(b.reviewedAt || "")));
+  let earned = 0;
+  const results = sorted.map((r) => {
+    if (!r || !r.clientId) return { clientId: null, ok: false, error: "clientId مطلوب" };
+    const out = cards.applyReview(req.sid, r);
+    if (out.ok) earned += out.points || 0;
+    // a card deleted meanwhile is "done" for the device: nothing to retry
+    return { clientId: String(r.clientId).slice(0, 64), ok: out.ok || out.status === 404, duplicate: !!out.duplicate, error: out.ok ? undefined : out.error };
+  });
+  res.json({ results, points: earned });
+});
+
 router.get("/settings", (req, res) => res.json(cards.settingsOf(req.sid)));
 router.put("/settings", (req, res) => {
   const b = req.body || {};

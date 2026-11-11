@@ -132,6 +132,28 @@ function queue(studentId, { deckId, limit = 100 } = {}) {
   return { dueCount: due.length, newCount: Math.min(fresh.length, allowance), newWaiting: fresh.length, items: items.slice(0, limit) };
 }
 
+// Everything the device needs to review offline for a while: every card (and direction)
+// of the decks being studied, with its memory state. The device schedules with the same
+// FSRS module and sends its ratings back later (POST /api/study/review/batch).
+function offlinePack(studentId) {
+  const decks = activeDecks(studentId);
+  const states = new Map(db.prepare("SELECT * FROM study_card_states WHERE student_id = ?").all(studentId).map((s) => [`${s.card_id}:${s.direction}`, s]));
+  const items = [];
+  for (const d of decks) {
+    const list = db.prepare("SELECT * FROM study_cards WHERE deck_id = ? AND archived_at IS NULL ORDER BY position, id").all(d.id);
+    for (const c of list) for (const dir of directionsOf(c)) {
+      if (items.length >= 5000) break;
+      const v = itemView(c, dir, d, states.get(`${c.id}:${dir}`) || null);
+      delete v.preview;
+      const swap = dir === 1;
+      v.media = [swap ? c.back_image_id : c.front_image_id, swap ? c.back_audio_id : c.front_audio_id, swap ? c.front_image_id : c.back_image_id, swap ? c.front_audio_id : c.back_audio_id];
+      if (v.state) v.state.due_at = states.get(`${c.id}:${dir}`).due_at;
+      items.push(v);
+    }
+  }
+  return { generatedAt: new Date().toISOString(), today: todayISO(), settings: settingsOf(studentId), newIntroducedToday: newIntroducedToday(studentId), items };
+}
+
 // Applies one rating. reviewedAt (from an offline device) is accepted within the last 30
 // days; anything else uses the server time. A repeated clientId is a no-op.
 function applyReview(studentId, r) {
@@ -168,4 +190,4 @@ function applyReview(studentId, r) {
   return { ok: true, dueAt: next.due_at, intervalDays: next.interval_days, points: earned };
 }
 
-module.exports = { TYPES, parseCard, cardView, itemView, directionsOf, activeDecks, queue, applyReview, settingsOf };
+module.exports = { TYPES, parseCard, cardView, itemView, directionsOf, activeDecks, queue, applyReview, settingsOf, offlinePack };
