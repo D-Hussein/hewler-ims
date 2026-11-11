@@ -8,11 +8,15 @@ jobs:
     strategy:
       matrix:
         node: [20, 22]
+    defaults:
+      run:
+        working-directory: ims
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+          cache-dependency-path: ims/package-lock.json
       - run: npm ci
       - run: npm test

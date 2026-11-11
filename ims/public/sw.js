@@ -7,7 +7,7 @@
 const VERSION = "hewler-shell-v1";
 const SHELL = [
   "/", "/css/style.css", "/css/welcome.css", "/css/lms.css", "/css/study.css",
-  "/js/config.js", "/js/api.js", "/js/app.js", "/js/lms.js", "/js/accounts.js", "/js/fsrs.js", "/js/study.js", "/js/practice.js", "/js/assignments.js", "/js/offline.js",
+  "/js/config.js", "/js/api.js", "/js/app.js", "/js/lms.js", "/js/accounts.js", "/js/fsrs.js", "/js/study.js", "/js/practice.js", "/js/assignments.js", "/js/offline.js", "/js/native.js",
   "/vendor/katex/katex.min.css", "/vendor/katex/katex.min.js",
   "/images/favicon.png", "/images/apple-touch-icon.png", "/images/icon-192.png", "/images/logo.png", "/manifest.webmanifest",
 ];

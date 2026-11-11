@@ -1,0 +1,56 @@
+# Builds the Android app (APK) from ims/public with Capacitor (mobile/).
+# The APK is attached to the run as an artifact ("hewler-android-apk").
+# Server address: the "api_origin" input, else the repository variable
+# HEWLER_API_ORIGIN; when neither is set, the app asks for it on first launch.
+name: android-apk
+on:
+  workflow_dispatch:
+    inputs:
+      api_origin:
+        description: "Server address, e.g. https://ims.example.org (empty = ask in the app)"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "mobile/**"
+      - "ims/public/**"
+      - ".github/workflows/android.yml"
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Bundle the web app
+        run: node scripts/build-web.js
+        env:
+          HEWLER_API_ORIGIN: ${{ inputs.api_origin || vars.HEWLER_API_ORIGIN || '' }}
+      - run: npx cap add android
+      - name: Icons, version, RTL
+        run: node scripts/android-setup.js
+        env:
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: 1.0.${{ github.run_number }}
+      - run: npx cap sync android
+      - name: Build APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk hewler-${{ github.run_number }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hewler-android-apk
+          path: mobile/hewler-${{ github.run_number }}.apk
+          retention-days: 30

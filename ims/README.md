@@ -212,6 +212,16 @@ admin credentials shown in the console on that first run (also saved to
   Vimeo / Bunny Stream, never on this server. See `docs/LMS_SETUP.md` for the optional
   Bunny Stream and Google settings.
 
+- **Study tools (المذاكرة)** — for every subject (languages, programming, drawing, maths,
+  sciences): flashcards with smart spaced repetition (FSRS) made by the institute or by the
+  student; self-checking practice sets in a Duolingo-like flow (multiple choice,
+  true/false, short text with lenient matching, numbers with tolerance, ordering,
+  matching, fill-in-the-blanks); math formulas (KaTeX), code blocks, small images and
+  audio clips; per-course points (no leaderboards). Teachers give assignments (a practice
+  set, a deck to study, or a hand-in) and see only completion and score. Flashcards work
+  offline (installable web app), and an Android app adds local reminders. See
+  `docs/STUDY_TOOLS.md` and `../mobile/README.md`.
+
 ## 5. Roles and accounts
 
 The system has four roles, each with a different scope of access:
@@ -267,8 +277,9 @@ Storage to copy it.)
 
 ## 6. Backing up your data
 
-Everything lives in one file: `data/institute.db`. There are two ways to
-back it up:
+Everything lives in `data/`: the database `data/institute.db` plus uploaded files
+(`data/attachments/` for lesson files, `data/media/` for study images/audio).
+`npm run backup` copies all of them. There are two ways to back it up:
 
 **From the app (manual, one click):** log in as an admin, go to
 **"المستخدمون" (Users)**, and click "⬇ تنزيل نسخة الآن" — it downloads

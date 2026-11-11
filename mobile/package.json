@@ -1,0 +1,23 @@
+{
+  "name": "hewler-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android app for the Hewlêr institute system (Capacitor shell around ims/public).",
+  "scripts": {
+    "build:web": "node scripts/build-web.js",
+    "android:setup": "node scripts/android-setup.js",
+    "sync": "cap sync android"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.5.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.5.3",
+    "@capacitor/local-notifications": "8.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.5.3"
+  }
+}

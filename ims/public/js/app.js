@@ -2899,6 +2899,7 @@ window.addEventListener("popstate", () => {
 });
 
 async function boot() {
+  if (window.hewlerNeedsServer && window.hewlerNeedsServer()) return; // Android app, first launch (native.js)
   if (!getToken()) { route(); return; } // route() also handles a public #/scan/:id link
   try {
     CURRENT_USER = await api("/auth/me");

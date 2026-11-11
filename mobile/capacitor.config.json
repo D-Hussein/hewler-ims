@@ -1,0 +1,18 @@
+{
+  "appId": "org.hewler.ims",
+  "appName": "معهد هولير",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_hewler",
+      "iconColor": "#C78F20"
+    }
+  }
+}

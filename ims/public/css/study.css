@@ -155,3 +155,9 @@ a.st-deck:hover { border-color: var(--accent); }
 /* ---------- offline ---------- */
 .offline-banner { position: fixed; bottom: 12px; inset-inline: 12px; z-index: 900; background: var(--primary-dark); color: #fff; border-radius: 12px; padding: 10px 14px; font-size: 13.5px; box-shadow: var(--shadow-md); text-align: center; }
 .offline-toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 950; background: var(--success); color: #fff; border-radius: 999px; padding: 8px 18px; font-size: 14px; box-shadow: var(--shadow-md); }
+
+/* ---------- Android app ---------- */
+.native-setup { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--primary-dark); }
+.native-setup-card { width: 100%; max-width: 420px; text-align: center; }
+.native-setup-logo { width: 84px; height: 84px; border-radius: 50%; }
+.native-change-server { display: block; margin: 14px auto 0; font-size: 12px; }

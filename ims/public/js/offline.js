@@ -225,6 +225,7 @@ setInterval(() => { if (navigator.onLine) offFlush(); }, 60000);
 setTimeout(offBanner, 500);
 
 /* ---------- service worker (web/PWA only; the Android app bundles its files) ---------- */
-if ("serviceWorker" in navigator && !window.HEWLER_API_ORIGIN && (location.protocol === "https:" || location.hostname === "localhost")) {
+const offInApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+if ("serviceWorker" in navigator && !offInApp && !window.HEWLER_API_ORIGIN && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
