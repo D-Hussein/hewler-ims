@@ -201,6 +201,7 @@ async function route() {
       else if (view === "discuss" && parts[1]) { renderNav("teacher-content"); await renderLessonDiscussionPage(main, parts[1]); }
       else if (view === "study-course" && parts[1]) { renderNav("teacher-content"); await renderStudyCourse(main, parts[1], parts[2]); }
       else if (view === "study-deck" && parts[1]) { renderNav("teacher-content"); await renderStudyManageDeck(main, parts[1]); }
+      else if (view === "practice-set" && parts[1]) { renderNav("teacher-content"); await renderPracticeSetEditor(main, parts[1]); }
       else if (view === "teacher-payroll") await renderTeacherPayroll(main);
       else if (view === "teacher-schedule") await renderTeacherSchedule(main);
       else await renderTeacherHome(main);
@@ -213,6 +214,7 @@ async function route() {
       else if (view === "take" && parts[1]) { renderNav("learn"); await renderStudentQuiz(main, parts[1]); }
       else if (view === "study" && parts[1] === "review") await renderStudyReview(main, parts[2]);
       else if (view === "study" && parts[1] === "deck" && parts[2]) await renderStudyDeck(main, parts[2]);
+      else if (view === "study" && parts[1] === "practice" && parts[2]) await renderPracticeTake(main, parts[2]);
       else if (view === "study") await renderStudyHome(main);
       else if (view === "student-fees") await renderStudentFees(main);
       else await renderStudentHome(main);
@@ -229,6 +231,7 @@ async function route() {
     else if (view === "discuss" && parts[1]) { renderNav("content"); await renderLessonDiscussionPage(main, parts[1]); }
     else if (view === "study-course" && parts[1]) { renderNav("content"); await renderStudyCourse(main, parts[1], parts[2]); }
     else if (view === "study-deck" && parts[1]) { renderNav("content"); await renderStudyManageDeck(main, parts[1]); }
+    else if (view === "practice-set" && parts[1]) { renderNav("content"); await renderPracticeSetEditor(main, parts[1]); }
     else if (view === "classes" && parts[1]) await renderClassDetail(main, parts[1]);
     else if (view === "classes") await renderClasses(main);
     else if (view === "schedule") await renderSchedule(main);

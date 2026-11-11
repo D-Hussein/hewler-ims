@@ -785,6 +785,68 @@ function initDb() {
     );
   `);
 
+  // --- Study tools S2: self-checking practice sets ---
+  // A question's answer key lives in data_json and is never sent to a student before
+  // they answer that question (utils/practice.js decides what a student may see).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS practice_sets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course_id INTEGER NOT NULL REFERENCES courses(id),
+      lesson_id INTEGER REFERENCES lessons(id),
+      title TEXT NOT NULL,
+      description TEXT,
+      status TEXT NOT NULL DEFAULT 'draft',
+      shuffle INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_practice_sets_course ON practice_sets(course_id);
+
+    CREATE TABLE IF NOT EXISTS practice_questions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      set_id INTEGER NOT NULL REFERENCES practice_sets(id),
+      type TEXT NOT NULL,
+      prompt TEXT NOT NULL DEFAULT '',
+      data_json TEXT NOT NULL DEFAULT '{}',
+      explanation TEXT,
+      image_id INTEGER REFERENCES media_files(id),
+      audio_id INTEGER REFERENCES media_files(id),
+      position INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_practice_questions_set ON practice_questions(set_id, position);
+
+    CREATE TABLE IF NOT EXISTS practice_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      set_id INTEGER NOT NULL REFERENCES practice_sets(id),
+      student_id INTEGER NOT NULL REFERENCES students(id),
+      assignment_id INTEGER,
+      question_order TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      finished_at TEXT,
+      total INTEGER NOT NULL DEFAULT 0,
+      correct INTEGER NOT NULL DEFAULT 0,
+      score_percent INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_practice_attempts_student ON practice_attempts(student_id, set_id);
+
+    -- The FIRST answer to each question decides the score; retries (after seeing the
+    -- correct answer) only bump the retry counter.
+    CREATE TABLE IF NOT EXISTS practice_answers (
+      attempt_id INTEGER NOT NULL REFERENCES practice_attempts(id),
+      question_id INTEGER NOT NULL REFERENCES practice_questions(id),
+      response_json TEXT,
+      correct INTEGER NOT NULL DEFAULT 0,
+      retries INTEGER NOT NULL DEFAULT 0,
+      answered_at TEXT NOT NULL,
+      PRIMARY KEY (attempt_id, question_id)
+    );
+  `);
+
   // --- First-admin bootstrap ---
   // There is deliberately no hardcoded default password. If ADMIN_PASSWORD is supplied
   // it is used; otherwise a strong random one is generated for this installation only,

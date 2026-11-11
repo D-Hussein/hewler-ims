@@ -79,6 +79,8 @@ app.use("/api/live", requireAuth, requireRole("admin", "staff", "teacher"), requ
 // Study tools: students (/api/study), staff+teachers (/api/study-manage), small media.
 app.use("/api/study", require("./routes/study"));
 app.use("/api/study-manage", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/studyManage"));
+app.use("/api/practice", require("./routes/practice"));
+app.use("/api/practice-manage", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/practiceManage"));
 app.use("/api/media", require("./routes/media"));
 // Students reach course content only through this router, which re-checks enrolment and
 // the lesson release rules on every request.

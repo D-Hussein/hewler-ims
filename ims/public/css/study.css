@@ -89,3 +89,52 @@ a.st-deck:hover { border-color: var(--accent); }
   .st-preview { grid-template-columns: 1fr; }
   .st-today-num { font-size: 36px; }
 }
+
+/* ---------- practice (Duolingo-style) ---------- */
+.pr-q-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pr-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.pr-row { display: flex; gap: 6px; align-items: center; }
+.pr-row input:not([type=checkbox]) { flex: 1; min-width: 0; }
+#modal-root .pr-row input[type=checkbox] { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--success); }
+.pr-top { display: flex; align-items: center; gap: 12px; max-width: 760px; margin: 0 auto 14px; }
+.pr-top .back-link { margin: 0; font-size: 18px; }
+.pr-top .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 35%; }
+.pr-progress { flex: 1; height: 12px; margin: 0; }
+.pr-stage { max-width: 760px; margin: 0 auto; }
+.pr-again { text-align: center; margin-bottom: 6px; }
+.pr-prompt { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; font-size: 20px; line-height: 1.7; margin: 10px 0 20px; }
+.pr-answer { display: flex; flex-direction: column; gap: 10px; }
+.pr-opts { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.pr-opts-2 { grid-template-columns: 1fr 1fr; }
+.pr-opt { font: inherit; font-size: 16px; text-align: center; padding: 13px 14px; border: 2px solid var(--border); border-bottom-width: 4px; border-radius: 14px; background: var(--surface); color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+.pr-opt:hover:not(:disabled) { border-color: var(--accent); }
+.pr-opt.is-chosen { border-color: var(--primary); background: #E6ECF6; }
+.pr-opt.is-right { border-color: var(--success); background: var(--success-light); }
+.pr-opt.is-wrong { border-color: var(--danger); background: var(--danger-light); }
+.pr-opt:disabled { cursor: default; }
+.pr-input { font: inherit; font-size: 18px; padding: 12px 14px; border: 2px solid var(--border); border-radius: 12px; width: 100%; background: var(--surface); }
+.pr-input:focus, .pr-blank:focus { outline: none; border-color: var(--primary); }
+.pr-cloze { line-height: 2.4; }
+.pr-blank { font: inherit; font-size: 17px; width: 8em; max-width: 60vw; padding: 2px 8px; margin: 0 4px; border: none; border-bottom: 2px solid var(--accent); background: var(--accent-light); border-radius: 6px 6px 0 0; text-align: center; }
+.pr-line { min-height: 54px; border-bottom: 2px solid var(--border); display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; align-items: center; }
+.pr-bank { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding-top: 12px; }
+.pr-chip { font: inherit; font-size: 16px; padding: 8px 14px; border: 2px solid var(--border); border-bottom-width: 4px; border-radius: 12px; background: var(--surface); cursor: pointer; }
+.pr-chip.is-used { visibility: hidden; }
+.pr-match { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pr-match > div { display: flex; flex-direction: column; gap: 8px; }
+.pr-match .pr-opt { position: relative; }
+.pr-match .pr-opt[data-pair]:not([data-pair=""])::before { content: attr(data-pair); position: absolute; top: -8px; inset-inline-start: -8px; width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.pr-footer { position: sticky; bottom: 0; margin: 22px auto 0; max-width: 760px; display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; background: var(--bg); }
+.pr-footer.is-right { background: var(--success-light); color: var(--success); }
+.pr-footer.is-wrong { background: var(--danger-light); color: var(--danger); }
+.pr-feedback { flex: 1; display: flex; flex-direction: column; gap: 4px; color: var(--ink); }
+.pr-feedback .strong { font-size: 17px; }
+.pr-footer.is-right .pr-feedback .strong { color: var(--success); }
+.pr-footer.is-wrong .pr-feedback .strong { color: var(--danger); }
+@media (max-width: 720px) {
+  .pr-prompt { font-size: 18px; }
+  .pr-footer { flex-direction: column; align-items: stretch; }
+  .pr-footer .btn { width: 100%; }
+  .pr-match { gap: 8px; }
+  .pr-opt { padding: 11px 10px; font-size: 15px; }
+}

@@ -232,12 +232,16 @@ async function renderStudyHome(main) {
       <div><div class="st-today-num mono">${total}</div><div class="muted">${total ? `كرت لليوم: ${o.due} للمراجعة و${o.newToday} جديد` : "لا شيء للمراجعة الآن 👌"}</div></div>
       ${total ? '<a class="btn btn-primary btn-lg" href="#/study/review">ابدأ المراجعة</a>' : (o.newWaiting ? `<span class="muted small">${o.newWaiting} كرت جديد ينتظر — زِد العدد اليومي من الإعدادات إن أردت</span>` : "")}
     </div>
-    ${o.points.length ? `<div class="card"><h3>نقاطي</h3><div class="st-points">${o.points.map((p) => `<div class="st-point"><span>${esc(p.courseName || "حزم شخصية")}</span><b class="mono">${p.points}</b></div>`).join("")}</div></div>` : ""}
+    <div id="st-assignments"></div>
+        ${o.points.length ? `<div class="card"><h3>نقاطي</h3><div class="st-points">${o.points.map((p) => `<div class="st-point"><span>${esc(p.courseName || "حزم شخصية")}</span><b class="mono">${p.points}</b></div>`).join("")}</div></div>` : ""}
+    <div id="st-practice"></div>
     <div class="section-header st-sub-head"><h3>حزمي الخاصة</h3><button class="btn btn-sm btn-primary" id="st-new-deck">+ حزمة جديدة</button></div>
     ${o.ownDecks.length ? `<div class="st-deck-grid">${o.ownDecks.map(deckCard).join("")}</div>` : '<div class="muted small st-pad">اصنع كروتك الخاصة: كلمات، قوانين، أكواد، تعاريف…</div>'}
     <div class="section-header st-sub-head"><h3>حزم المعهد</h3></div>
     ${o.instituteDecks.length ? Object.entries(byCourse).map(([name, list]) => `<div class="muted small st-course-name">${esc(name)}</div><div class="st-deck-grid">${list.map(deckCard).join("")}</div>`).join("") : emptyState("لا توجد حزم منشورة لموادك بعد")}`;
 
+  // practice sets and assignments fill their own sections (public/js/practice.js, assignments.js)
+  for (const fn of window.STUDY_HOME_SECTIONS || []) fn(main).catch(() => {});
   main.querySelectorAll(".st-sub").forEach((b) => b.addEventListener("click", async () => { await api(`/study/decks/${b.dataset.id}/subscribe`, { method: "POST" }); renderStudyHome(main); }));
   main.querySelectorAll(".st-unsub").forEach((b) => b.addEventListener("click", () => confirmDialog("إيقاف دراسة هذه الحزمة؟", "يُحفظ تقدمك، ويمكنك المتابعة لاحقًا من حيث توقفت.", async () => { await api(`/study/decks/${b.dataset.id}/subscribe`, { method: "DELETE" }); renderStudyHome(main); }, { confirmLabel: "إيقاف", danger: false })));
   document.getElementById("st-new-deck").addEventListener("click", () => studyOwnDeckForm(null, o.courses, (id) => { location.hash = `#/study/deck/${id}`; }));
@@ -388,7 +392,7 @@ function studyBackToCourse(courseId) {
 async function renderStudyCourse(main, courseId, tab) {
   tab = tab || "decks";
   const course = await api(`/curriculum/courses/${courseId}`);
-  const tabs = [["decks", "🃏 بطاقات المذاكرة"], ["points", "⭐ نقاط الطلاب"]].concat(window.STUDY_EXTRA_TABS || []);
+  const tabs = [["decks", "🃏 بطاقات المذاكرة"]].concat(window.STUDY_EXTRA_TABS || [], [["points", "⭐ نقاط الطلاب"]]);
   main.innerHTML = `${studyBackToCourse(courseId)}
     <div class="section-header"><div><div class="eyebrow">أدوات المذاكرة</div><h2>${esc(course.name)}</h2></div></div>
     <div class="st-tabs">${tabs.map(([k, l]) => `<a class="st-tab ${k === tab ? "active" : ""}" href="#/study-course/${courseId}/${k}">${l}</a>`).join("")}</div>
