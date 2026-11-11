@@ -43,7 +43,7 @@ The version code is the run number, so each new APK installs over the previous o
 
 ## Building locally
 
-Requirements: Node 22+, JDK 21, Android SDK (Android Studio), ImageMagick (`convert`).
+Requirements: Node 22+, JDK 21, Android SDK (Android Studio).
 
 ```bash
 cd mobile
@@ -71,6 +71,7 @@ institute prefers another one — it cannot change afterwards.
 - `capacitor.config.json` — app id/name, https scheme, notification icon/colour
 - `scripts/build-web.js` — copies `ims/public` → `www/`, writes `www/js/config.js`
   (server address), drops the website's service worker
-- `scripts/android-setup.js` — launcher/adaptive/notification icons from
-  `ims/public/images`, version numbers, `supportsRtl`
+- `scripts/android-setup.js` — copies the icons, sets version numbers and `supportsRtl`
+- `resources/android/res/` — launcher, adaptive and notification icons, pre-rendered from
+  `ims/public/images` (re-render them if the logo changes)
 - `www/`, `android/`, `node_modules/` are generated and git-ignored
