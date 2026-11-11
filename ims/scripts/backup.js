@@ -28,7 +28,7 @@ if (!fs.existsSync(dbFile)) {
 }
 const Database = require("better-sqlite3");
 
-const STORED_NAME = /^[a-f0-9]{32}\.[a-z]+$/; // names written by utils/attachments.js
+const STORED_NAME = /^[a-f0-9]{32}\.[a-z0-9]+$/; // names written by utils/attachments.js and utils/media.js
 const ENV_NAMES = ["NODE_ENV", "PORT", "APP_TIMEZONE", "CORS_ORIGINS", "JWT_SECRET", "ATTACHMENT_MAX_MB",
   "BUNNY_STREAM_LIBRARY_ID", "BUNNY_STREAM_API_KEY", "BUNNY_STREAM_TOKEN_KEY", "BUNNY_STREAM_PLAYBACK_TTL",
   "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "GOOGLE_CALENDAR_ID", "LIVE_REMINDER_MINUTES"];
@@ -48,11 +48,12 @@ async function main() {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const dest = path.join(outRoot, `hewler-backup-${stamp}`);
   fs.mkdirSync(path.join(dest, "attachments"), { recursive: true, mode: 0o700 });
+  fs.mkdirSync(path.join(dest, "media"), { recursive: true, mode: 0o700 });
 
   const src = new Database(dbFile, { readonly: true, fileMustExist: true });
   await src.backup(path.join(dest, "institute.db"));
   const counts = {};
-  for (const t of ["students", "teachers", "courses", "classes", "payments", "teacher_payments", "lessons", "lesson_attachments", "quiz_attempts"]) {
+  for (const t of ["students", "teachers", "courses", "classes", "payments", "teacher_payments", "lessons", "lesson_attachments", "quiz_attempts", "study_cards", "media_files"]) {
     try { counts[t] = src.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c; } catch (e) { counts[t] = null; }
   }
   let referenced = [];
@@ -68,6 +69,14 @@ async function main() {
     files.push({ path: `attachments/${name}`, bytes: fs.statSync(to).size, sha256: sha256(to) });
   }
   const missing = referenced.filter((n) => !present.includes(n));
+  // Study media (flashcard images/audio, utils/media.js) — same naming scheme.
+  const mediaDir = path.join(dataDir, "media");
+  const mediaFiles = fs.existsSync(mediaDir) ? fs.readdirSync(mediaDir).filter((n) => STORED_NAME.test(n)) : [];
+  for (const name of mediaFiles) {
+    const to = path.join(dest, "media", name);
+    fs.copyFileSync(path.join(mediaDir, name), to);
+    files.push({ path: `media/${name}`, bytes: fs.statSync(to).size, sha256: sha256(to) });
+  }
 
   const manifest = {
     format: "hewler-backup/1",
@@ -86,7 +95,7 @@ async function main() {
   console.log("");
   console.log("تم إنشاء نسخة احتياطية كاملة:");
   console.log("  " + dest);
-  console.log(`  قاعدة البيانات + ${present.length} ملف مرفق`);
+  console.log(`  قاعدة البيانات + ${present.length} ملف مرفق + ${mediaFiles.length} ملف وسائط للمذاكرة`);
   if (missing.length) console.log(`  ⚠ ${missing.length} مرفق مسجل في قاعدة البيانات غير موجود على القرص (انظر manifest.json)`);
   console.log("  لم تُنسخ الأسرار (.env و .jwt-secret) — احتفظ بها في مكان آمن منفصل.");
   console.log("  انسخ المجلد إلى خارج السيرفر.");

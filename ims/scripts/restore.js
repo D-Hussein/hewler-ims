@@ -30,7 +30,7 @@ if (fs.existsSync(target) && fs.readdirSync(target).length) fail(`المجلد �
 // 1. Verify everything first.
 for (const f of manifest.files) {
   // Only the two shapes the backup writes; anything else (e.g. "../x") is refused.
-  if (!(f.path === "institute.db" || /^attachments\/[a-f0-9]{32}\.[a-z]+$/.test(f.path))) fail(`مسار غير متوقع في manifest: ${f.path}`);
+  if (!(f.path === "institute.db" || /^(attachments|media)\/[a-f0-9]{32}\.[a-z0-9]+$/.test(f.path))) fail(`مسار غير متوقع في manifest: ${f.path}`);
   const file = path.join(src, f.path);
   if (!fs.existsSync(file)) fail(`ملف مفقود: ${f.path}`);
   const hash = crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
@@ -39,6 +39,7 @@ for (const f of manifest.files) {
 
 // 2. Copy into the new data directory.
 fs.mkdirSync(path.join(target, "attachments"), { recursive: true, mode: 0o700 });
+fs.mkdirSync(path.join(target, "media"), { recursive: true, mode: 0o700 });
 for (const f of manifest.files) fs.copyFileSync(path.join(src, f.path), path.join(target, f.path));
 
 // 3. The restored database must be sound.
@@ -51,7 +52,7 @@ if (check !== "ok") fail("فحص سلامة قاعدة البيانات فشل: 
 console.log("");
 console.log("تمت الاستعادة والتحقق بنجاح إلى:");
 console.log("  " + target);
-console.log(`  قاعدة البيانات + ${manifest.files.length - 1} ملف مرفق (من نسخة ${manifest.createdAt})`);
+console.log(`  قاعدة البيانات + ${manifest.files.length - 1} ملف (مرفقات ووسائط) (من نسخة ${manifest.createdAt})`);
 console.log("  الخطوة التالية: أوقف الخادم ثم شغّله مع DATA_DIR=" + target);
 console.log("  تذكير: يلزم نفس JWT_SECRET (من .env) وإلا سيُطلب من الجميع تسجيل الدخول من جديد.");
 console.log("");

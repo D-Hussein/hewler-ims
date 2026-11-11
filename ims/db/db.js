@@ -672,6 +672,119 @@ function initDb() {
   //                                      npm run fix:attendance    (applies deletions)
   // See scripts/attendance-cleanup.js.
 
+  // --- Study tools: flashcards with spaced repetition, practice sets, assignments, points.
+  // Media (small images / audio clips) live in DATA_DIR/media, referenced by id; a file
+  // either belongs to a course (teacher material) or to one user (a student's own cards).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS media_files (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      course_id INTEGER REFERENCES courses(id),
+      kind TEXT NOT NULL,
+      mime TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      stored_name TEXT NOT NULL,
+      sha256 TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_media_owner ON media_files(owner_user_id);
+
+    -- A deck is either an institute deck (course_id, owner_student_id NULL) or a
+    -- student's own deck (owner_student_id; course_id optional, the subject for points).
+    CREATE TABLE IF NOT EXISTS study_decks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      course_id INTEGER REFERENCES courses(id),
+      owner_student_id INTEGER REFERENCES students(id),
+      lesson_id INTEGER REFERENCES lessons(id),
+      title TEXT NOT NULL,
+      description TEXT,
+      status TEXT NOT NULL DEFAULT 'draft',
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_study_decks_course ON study_decks(course_id);
+    CREATE INDEX IF NOT EXISTS idx_study_decks_owner ON study_decks(owner_student_id);
+
+    -- type: basic | reverse (two review directions) | cloze ({{answer}} in front).
+    CREATE TABLE IF NOT EXISTS study_cards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      deck_id INTEGER NOT NULL REFERENCES study_decks(id),
+      type TEXT NOT NULL DEFAULT 'basic',
+      front TEXT NOT NULL,
+      back TEXT,
+      note TEXT,
+      front_image_id INTEGER REFERENCES media_files(id),
+      front_audio_id INTEGER REFERENCES media_files(id),
+      back_image_id INTEGER REFERENCES media_files(id),
+      back_audio_id INTEGER REFERENCES media_files(id),
+      position INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_study_cards_deck ON study_cards(deck_id, position);
+
+    CREATE TABLE IF NOT EXISTS study_subscriptions (
+      student_id INTEGER NOT NULL REFERENCES students(id),
+      deck_id INTEGER NOT NULL REFERENCES study_decks(id),
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (student_id, deck_id)
+    );
+
+    -- Memory state per student, card and direction (0 = front→back, 1 = back→front).
+    CREATE TABLE IF NOT EXISTS study_card_states (
+      student_id INTEGER NOT NULL REFERENCES students(id),
+      card_id INTEGER NOT NULL REFERENCES study_cards(id),
+      direction INTEGER NOT NULL DEFAULT 0,
+      stability REAL NOT NULL,
+      difficulty REAL NOT NULL,
+      reps INTEGER NOT NULL DEFAULT 0,
+      lapses INTEGER NOT NULL DEFAULT 0,
+      last_review_at TEXT NOT NULL,
+      due_at TEXT NOT NULL,
+      PRIMARY KEY (student_id, card_id, direction)
+    );
+    CREATE INDEX IF NOT EXISTS idx_study_states_due ON study_card_states(student_id, due_at);
+
+    -- Every rating ever given. client_id makes offline sync idempotent.
+    CREATE TABLE IF NOT EXISTS study_review_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES students(id),
+      card_id INTEGER NOT NULL REFERENCES study_cards(id),
+      direction INTEGER NOT NULL DEFAULT 0,
+      rating INTEGER NOT NULL,
+      was_new INTEGER NOT NULL DEFAULT 0,
+      reviewed_at TEXT NOT NULL,
+      client_id TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_study_review_client ON study_review_log(student_id, client_id) WHERE client_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_study_review_student ON study_review_log(student_id, reviewed_at);
+
+    -- Points ledger. (student, reason, ref) is unique, so the same achievement can never
+    -- be credited twice (double clicks, offline re-sync).
+    CREATE TABLE IF NOT EXISTS study_points (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES students(id),
+      course_id INTEGER REFERENCES courses(id),
+      points INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      ref TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE (student_id, reason, ref)
+    );
+    CREATE INDEX IF NOT EXISTS idx_study_points_student ON study_points(student_id, course_id);
+
+    CREATE TABLE IF NOT EXISTS study_settings (
+      student_id INTEGER PRIMARY KEY REFERENCES students(id),
+      new_per_day INTEGER NOT NULL DEFAULT 20,
+      reminder_time TEXT,
+      updated_at TEXT
+    );
+  `);
+
   // --- First-admin bootstrap ---
   // There is deliberately no hardcoded default password. If ADMIN_PASSWORD is supplied
   // it is used; otherwise a strong random one is generated for this installation only,

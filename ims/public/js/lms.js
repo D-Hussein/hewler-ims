@@ -119,6 +119,7 @@ async function renderCurriculumEditor(main, courseId) {
           ${c.canPublishCourse ? `<button class="btn btn-outline" id="toggle-course">${c.content_status === "published" ? "إخفاء المحتوى عن الطلاب" : "نشر المحتوى للطلاب"}</button>` : ""}
           <label class="check-line lms-inline-check"><input type="checkbox" id="show-archived" ${showArchived ? "checked" : ""} /> <span>إظهار المؤرشف</span></label>
           <a class="btn btn-outline" href="#/progress/${courseId}">📊 تقدم الطلاب</a>
+          <a class="btn btn-outline" href="#/study-course/${courseId}">🧠 أدوات المذاكرة</a>
           <button class="btn btn-outline" id="import-btn">⬆ استيراد منهاج</button>
           <button class="btn btn-primary" id="add-module">+ وحدة جديدة</button>
         </div>
