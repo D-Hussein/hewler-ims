@@ -4,10 +4,10 @@
    - /api/*: never cached here — private data is handled by public/js/offline.js
      (IndexedDB + a media cache it controls) and cleared on logout. */
 
-const VERSION = "hewler-shell-v1";
+const VERSION = "hewler-shell-v2";
 const SHELL = [
-  "/", "/css/style.css", "/css/welcome.css", "/css/lms.css", "/css/study.css",
-  "/js/config.js", "/js/api.js", "/js/app.js", "/js/lms.js", "/js/accounts.js", "/js/fsrs.js", "/js/study.js", "/js/practice.js", "/js/assignments.js", "/js/offline.js", "/js/native.js",
+  "/", "/css/style.css", "/css/welcome.css", "/css/lms.css", "/css/study.css", "/css/marketing.css", "/vendor/fonts/tajawal/tajawal.css",
+  "/js/config.js", "/js/api.js", "/js/app.js", "/js/lms.js", "/js/accounts.js", "/js/fsrs.js", "/js/study.js", "/js/practice.js", "/js/assignments.js", "/js/offline.js", "/js/native.js", "/js/mkt-render.js", "/js/marketing.js",
   "/vendor/katex/katex.min.css", "/vendor/katex/katex.min.js",
   "/images/favicon.png", "/images/apple-touch-icon.png", "/images/icon-192.png", "/images/logo.png", "/manifest.webmanifest",
 ];

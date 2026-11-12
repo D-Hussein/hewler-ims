@@ -18,5 +18,7 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: ims/package-lock.json
+      - name: ffmpeg + pdftotext (marketing reels and PDF sources)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg poppler-utils
       - run: npm ci
       - run: npm test

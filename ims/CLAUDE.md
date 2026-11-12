@@ -12,7 +12,7 @@ UI text is Arabic (RTL).
 - `npm install` · `npm start` (http://localhost:4000) · `npm test` (must pass before any task is "done")
 - `npm run admin:list | admin:reset -- <user> | admin:create -- <user>` — terminal-only admin recovery
 - `npm run check:attendance` (read-only report) / `fix:attendance` (applies, backs up first)
-- `npm run backup [-- --out <dir>]` (DB snapshot + lesson attachments + study media + checksummed manifest, no secrets) / `npm run restore -- <backup> --to <new empty dir>`
+- `npm run backup [-- --out <dir>]` (DB snapshot + lesson attachments + study media + marketing assets + checksummed manifest, no secrets) / `npm run restore -- <backup> --to <new empty dir>`
 - `node --check <file>` for a quick syntax check
 
 ## Stack & layout (no build step)
@@ -34,6 +34,10 @@ Node ≥20 + Express + better-sqlite3 · vanilla JS SPA with hash routing · JWT
   server/browser); frontend `public/js/study.js`, `practice.js`, `assignments.js`, `offline.js` (IndexedDB + outbox),
   `native.js` (Android reminders), `public/sw.js`, `public/css/study.css`. Android app: `../mobile/` (Capacitor), built by
   `../.github/workflows/android.yml`
+- Content marketing (admin+staff): guide `docs/MARKETING.md`. Routes `marketing.js` (+ `marketingFiles.js`, signed links);
+  logic `utils/marketing.js` (sources, prompts, validation), `utils/ai.js` (OpenAI-compatible text), `utils/aiImage.js`
+  (Cloudflare images), `utils/reel.js` (ffmpeg reels, DB-backed queue), `utils/mktFiles.js`, `utils/ffmpeg.js`; frontend
+  `public/js/marketing.js`, `public/js/mkt-render.js` (canvas templates), `public/css/marketing.css`
 
 ## Domain rules (non-obvious — do not change without asking)
 - **Monthly billing**: enrolment month prorated by week `(5-week)/4`; later months full; withdrawal month mirrored `week/4`; same-month enrol+withdraw `max(0, w+e-1)`. Class closure or withdrawal stops billing.
@@ -48,6 +52,9 @@ Node ≥20 + Express + better-sqlite3 · vanilla JS SPA with hash routing · JWT
   the offline pack). Teachers see per-student results ONLY for assignments; plain practice shows them aggregates. Points
   are per course, credited once per (reason, ref); no leaderboards/streaks/badges. Media: image ≤300 KB, audio ≤1 MB,
   student quota 50 MB, served only via signed expiring links. Offline reviews sync idempotently by `clientId`.
+- **Marketing**: the AI writes words, the canvas templates draw every image (Arabic never comes from an image model).
+  Never send student data to an AI provider — only the source content staff chose. AI and ffmpeg are optional; every
+  feature must degrade to manual design without them.
 - **LMS access**: students reach content only via `/api/learn` + `studentLessonAccess()` (404 = must not know it exists, 403 = locked). Teachers manage only courses of classes they teach. Correct quiz answers never go to a student before submission. Videos are never stored locally (provider reference only).
 
 ## Security invariants (never weaken)
@@ -72,7 +79,7 @@ Node ≥20 + Express + better-sqlite3 · vanilla JS SPA with hash routing · JWT
 - Use `history.replaceState(...)` for logout/redirects; `location.hash = ""` fires a late `hashchange`.
 - Schedule cards have duration-based heights: anything inside them must fit or be pinned (see `.tg-has-actions`).
 - External runtime deps: Google Fonts and the QR library (cdn.jsdelivr.net) — offline use breaks QR rendering. KaTeX is
-  vendored in `public/vendor/katex` (no CDN).
+  vendored in `public/vendor/katex` (no CDN); the Tajawal font for canvas exports in `public/vendor/fonts/tajawal`.
 - Frontend modules hook into each other through globals (`studyLoadQueue`, `studySubmitReview`, `renderStudyHome`,
   `window.STUDY_*`); `boot()` runs on DOMContentLoaded so every script is loaded first. New script → add it to
   `index.html` AND to the shell list in `public/sw.js`.

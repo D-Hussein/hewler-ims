@@ -7,6 +7,7 @@ const NAV_ADMIN = [
   { key: "teachers", label: "المعلمون", icon: "🧑‍🏫" },
   { key: "courses", label: "الكورسات", icon: "📚" },
   { key: "content", label: "المحتوى التعليمي", icon: "📘" },
+  { key: "marketing", label: "التسويق", icon: "📣" },
   { key: "classes", label: "الفصول", icon: "🎓" },
   { key: "schedule", label: "الجدول الدراسي", icon: "🗓️" },
   { key: "live-admin", label: "الدروس المباشرة", icon: "🎥" },
@@ -241,6 +242,7 @@ async function route() {
     else if (view === "attendance") await renderAttendance(main);
     else if (view === "payments") await renderPayments(main);
     else if (view === "teacher-payments") await renderTeacherPayments(main);
+    else if (view === "marketing") await renderMarketing(main, parts[1], parts[2]);
     else if (view === "accounts") await renderAccounts(main);
     else if (view === "users") await renderUsers(main);
     else if (view === "audit") await renderAudit(main);

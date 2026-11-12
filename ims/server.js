@@ -84,6 +84,9 @@ app.use("/api/practice-manage", requireAuth, requireRole("admin", "staff", "teac
 app.use("/api/assignments", require("./routes/assignments"));
 app.use("/api/assignments-manage", requireAuth, requireRole("admin", "staff", "teacher"), require("./routes/assignmentsManage"));
 app.use("/api/media", require("./routes/media"));
+// Content marketing: signed file links (no auth header) first, then the staff API.
+app.use("/api/marketing/files", require("./routes/marketingFiles"));
+app.use("/api/marketing", requireAuth, requireRole("admin", "staff"), require("./routes/marketing"));
 // Students reach course content only through this router, which re-checks enrolment and
 // the lesson release rules on every request.
 app.use("/api/learn", require("./routes/learn"));

@@ -49,6 +49,7 @@ async function main() {
   const dest = path.join(outRoot, `hewler-backup-${stamp}`);
   fs.mkdirSync(path.join(dest, "attachments"), { recursive: true, mode: 0o700 });
   fs.mkdirSync(path.join(dest, "media"), { recursive: true, mode: 0o700 });
+  fs.mkdirSync(path.join(dest, "marketing", "assets"), { recursive: true, mode: 0o700 });
 
   const src = new Database(dbFile, { readonly: true, fileMustExist: true });
   await src.backup(path.join(dest, "institute.db"));
@@ -77,6 +78,15 @@ async function main() {
     fs.copyFileSync(path.join(mediaDir, name), to);
     files.push({ path: `media/${name}`, bytes: fs.statSync(to).size, sha256: sha256(to) });
   }
+  // Marketing assets (uploaded/AI images, clips, music). Rendered reels are not copied:
+  // they can be rendered again from their designs.
+  const mktDir = path.join(dataDir, "marketing", "assets");
+  const mktFiles = fs.existsSync(mktDir) ? fs.readdirSync(mktDir).filter((n) => STORED_NAME.test(n)) : [];
+  for (const name of mktFiles) {
+    const to = path.join(dest, "marketing", "assets", name);
+    fs.copyFileSync(path.join(mktDir, name), to);
+    files.push({ path: `marketing/assets/${name}`, bytes: fs.statSync(to).size, sha256: sha256(to) });
+  }
 
   const manifest = {
     format: "hewler-backup/1",
@@ -95,7 +105,7 @@ async function main() {
   console.log("");
   console.log("تم إنشاء نسخة احتياطية كاملة:");
   console.log("  " + dest);
-  console.log(`  قاعدة البيانات + ${present.length} ملف مرفق + ${mediaFiles.length} ملف وسائط للمذاكرة`);
+  console.log(`  قاعدة البيانات + ${present.length} ملف مرفق + ${mediaFiles.length} ملف وسائط للمذاكرة + ${mktFiles.length} ملف تسويق`);
   if (missing.length) console.log(`  ⚠ ${missing.length} مرفق مسجل في قاعدة البيانات غير موجود على القرص (انظر manifest.json)`);
   console.log("  لم تُنسخ الأسرار (.env و .jwt-secret) — احتفظ بها في مكان آمن منفصل.");
   console.log("  انسخ المجلد إلى خارج السيرفر.");

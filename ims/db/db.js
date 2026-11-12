@@ -888,6 +888,74 @@ function initDb() {
     );
   `);
 
+  // --- Content marketing (M1 designs from templates, M2 reels rendered with ffmpeg) ---
+  // Staff-only. Files live in DATA_DIR/marketing (assets/, renders/), served through
+  // signed links like study media. AI is optional (utils/ai.js, utils/aiImage.js).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS mkt_assets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL,
+      mime TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      stored_name TEXT NOT NULL,
+      original_name TEXT,
+      width INTEGER,
+      height INTEGER,
+      duration_sec REAL,
+      source TEXT NOT NULL DEFAULT 'upload',
+      prompt TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT DEFAULT (datetime('now')),
+      archived_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS mkt_projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      source_type TEXT NOT NULL,
+      source_ref INTEGER,
+      source_text TEXT,
+      brief_json TEXT NOT NULL DEFAULT '{}',
+      ideas_json TEXT NOT NULL DEFAULT '[]',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT,
+      archived_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS mkt_designs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER REFERENCES mkt_projects(id),
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      template TEXT NOT NULL DEFAULT 'navy',
+      data_json TEXT NOT NULL DEFAULT '{}',
+      caption TEXT,
+      hashtags TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_mkt_designs_project ON mkt_designs(project_id);
+    CREATE TABLE IF NOT EXISTS mkt_renders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      design_id INTEGER NOT NULL REFERENCES mkt_designs(id),
+      status TEXT NOT NULL DEFAULT 'pending',
+      spec_json TEXT NOT NULL DEFAULT '{}',
+      stored_name TEXT,
+      size_bytes INTEGER,
+      duration_sec REAL,
+      error TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT DEFAULT (datetime('now')),
+      started_at TEXT,
+      finished_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS mkt_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT
+    );
+  `);
+
   // --- First-admin bootstrap ---
   // There is deliberately no hardcoded default password. If ADMIN_PASSWORD is supplied
   // it is used; otherwise a strong random one is generated for this installation only,

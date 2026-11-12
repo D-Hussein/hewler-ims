@@ -31,6 +31,10 @@ before(async () => {
   const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001", "hex");
   const m = await fetch(`${S.base}/media?kind=image&courseId=1`, { method: "PUT", headers: { Authorization: "Bearer " + admin, "Content-Type": "application/octet-stream" }, body: png });
   assert.equal(m.status, 200);
+  // and a marketing asset (DATA_DIR/marketing/assets)
+  const png1 = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c80000000049454e44ae426082", "hex");
+  const mk = await fetch(`${S.base}/marketing/assets?kind=image`, { method: "PUT", headers: { Authorization: "Bearer " + admin, "Content-Type": "application/octet-stream" }, body: png1 });
+  assert.equal(mk.status, 200);
   outDir = fs.mkdtempSync(path.join(os.tmpdir(), "hewler-bk-"));
   restoreDir = path.join(outDir, "restored");
 });
@@ -42,7 +46,8 @@ describe("backup & restore", () => {
     assert.equal(r.status, 0, r.stderr + r.stdout);
     backupDir = path.join(outDir, fs.readdirSync(outDir).find((n) => n.startsWith("hewler-backup-")));
     const m = JSON.parse(fs.readFileSync(path.join(backupDir, "manifest.json"), "utf8"));
-    assert.equal(m.files.length, 3);
+    assert.equal(m.files.length, 4);
+    assert.equal(m.files.filter((f) => f.path.startsWith("marketing/assets/")).length, 1);
     assert.equal(m.files.filter((f) => f.path.startsWith("media/")).length, 1);
     assert.equal(m.attachmentsReferenced, 1);
     assert.deepEqual(m.attachmentsMissingOnDisk, []);
@@ -68,6 +73,7 @@ describe("backup & restore", () => {
     const r = run("restore.js", [backupDir, "--to", restoreDir]);
     assert.equal(r.status, 0, r.stderr);
     assert.equal(fs.readdirSync(path.join(restoreDir, "media")).length, 1);
+    assert.equal(fs.readdirSync(path.join(restoreDir, "marketing", "assets")).length, 1);
     const before = (await S.req("GET", "/students/1", undefined, admin)).body;
     // A second server on the RESTORED copy; the admin account comes from the restored DB.
     const port = 43000 + Math.floor(Math.random() * 900);

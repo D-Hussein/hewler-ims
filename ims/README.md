@@ -222,6 +222,11 @@ admin credentials shown in the console on that first run (also saved to
   offline (installable web app), and an Android app adds local reminders. See
   `docs/STUDY_TOOLS.md` and `../mobile/README.md`.
 
+- **Content marketing (التسويق)** — staff turn courses, lessons, PDFs, flashcards or a
+  typed brief into Instagram posts, carousels, stories and reels: an AI (any free
+  OpenAI-compatible provider) proposes ideas and writes the text; the institute's own
+  templates draw the images; reels are rendered to MP4 with ffmpeg. See `docs/MARKETING.md`.
+
 ## 5. Roles and accounts
 
 The system has four roles, each with a different scope of access:
